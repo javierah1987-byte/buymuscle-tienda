@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useEffect, useState, useRef } from 'react'
 import TicketTPV from '@/components/TicketTPV'
 
@@ -107,7 +108,7 @@ export default function TPVPage() {
       const H = {apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,'Authorization':'Bearer '+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY}
       // Productos con categorías — solo las columnas que usa el TPV
       // (la grid, las líneas del ticket y el cálculo de precio), no todo el catálogo con *.
-      const rp = await fetch('https://awwlbepjxuoxaigztugh.supabase.co/rest/v1/products?active=eq.true&stock=gt.0&order=name.asc&select=id,name,price_incl_tax,sale_price,on_sale,stock,image_url,categories(name)', {headers:H})
+      const rp = await fetch(SUPABASE_URL + '/rest/v1/products?active=eq.true&stock=gt.0&order=name.asc&select=id,name,price_incl_tax,sale_price,on_sale,stock,image_url,categories(name)', {headers:H})
       const prods = await rp.json()
       const p = Array.isArray(prods) ? prods : []
       setProducts(p)
@@ -164,7 +165,7 @@ export default function TPVPage() {
     let variants = []
     try {
       const H = {apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,'Authorization':'Bearer '+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY}
-      const rv2 = await fetch('https://awwlbepjxuoxaigztugh.supabase.co/rest/v1/product_variants?product_id=eq.'+product.id+'&active=eq.true&stock=gt.0&select=*,attribute_values(value,attribute_types(name))', {headers:H})
+      const rv2 = await fetch(SUPABASE_URL + '/rest/v1/product_variants?product_id=eq.'+product.id+'&active=eq.true&stock=gt.0&select=*,attribute_values(value,attribute_types(name))', {headers:H})
       const data = await rv2.json()
       variants = Array.isArray(data) ? data : []
     } catch { variants = [] }

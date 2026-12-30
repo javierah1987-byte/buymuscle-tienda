@@ -1,9 +1,10 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 const H={apikey:K,'Authorization':'Bearer '+K}
 const PER=50

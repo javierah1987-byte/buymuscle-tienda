@@ -1,7 +1,8 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { createClient } from '@supabase/supabase-js'
-const db = createClient('https://awwlbepjxuoxaigztugh.supabase.co',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+const db = createClient(SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { thumbUrl } from '@/lib/thumb'
 

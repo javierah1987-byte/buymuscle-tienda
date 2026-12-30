@@ -1,7 +1,8 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { createClient } from '@supabase/supabase-js'
-const supabase = createClient('https://awwlbepjxuoxaigztugh.supabase.co',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+const supabase = createClient(SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 import { useEffect, useState, useCallback, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import ProductCard from '@/components/ProductCard'

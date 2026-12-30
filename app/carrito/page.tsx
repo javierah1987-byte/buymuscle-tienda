@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useCart } from '@/lib/cart'
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
@@ -8,7 +9,7 @@ import { trackBeginCheckout } from '@/lib/analytics'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
 
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 function RecomendadosVacio() {

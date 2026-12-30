@@ -1,10 +1,11 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 
 
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 const H={apikey:K,'Authorization':'Bearer '+K}
 const MARCAS = ['BuyMuscle','MVP','IO.Genix','Applied Nutrition','GN Nutrition','BioTechUSA','Scitec','HSN','Quamtrax']

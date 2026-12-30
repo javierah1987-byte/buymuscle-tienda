@@ -1,5 +1,10 @@
 const { withSentryConfig } = require('@sentry/nextjs')
 
+// La dirección de la base (Supabase), de la misma variable que el código (lib/supabaseUrl.ts).
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
+if (!SUPABASE_URL) throw new Error('Falta la variable NEXT_PUBLIC_SUPABASE_URL (la dirección de Supabase).')
+const SUPABASE = new URL(SUPABASE_URL.trim())
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   typescript: { ignoreBuildErrors: true },
@@ -10,7 +15,7 @@ const nextConfig = {
     // (sin `unoptimized`), un comodín '**' lo convertiría en proxy abierto.
     remotePatterns: [
       { protocol: 'https', hostname: 'tienda.buymuscle.es' },
-      { protocol: 'https', hostname: 'awwlbepjxuoxaigztugh.supabase.co' },
+      { protocol: 'https', hostname: SUPABASE.hostname },
     ],
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 60 * 60 * 24 * 30,
@@ -29,7 +34,7 @@ const nextConfig = {
       "img-src 'self' data: blob: https:",
       "media-src 'self' https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://awwlbepjxuoxaigztugh.supabase.co https://*.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://www.paypal.com https://*.paypal.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
+      "connect-src 'self' " + SUPABASE.origin + " https://*.google-analytics.com https://www.googletagmanager.com https://www.facebook.com https://www.paypal.com https://*.paypal.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
       "frame-src https://www.paypal.com https://*.paypal.com",
       "worker-src 'self' blob:",
       "object-src 'none'",

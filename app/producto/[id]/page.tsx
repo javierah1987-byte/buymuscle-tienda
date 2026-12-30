@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { createClient } from '@supabase/supabase-js'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
@@ -15,7 +16,7 @@ import FormatPills from '@/components/FormatPills'
 import Script from 'next/script'
 import { SITE_URL } from '@/lib/site'
 
-const supabase = createClient('https://awwlbepjxuoxaigztugh.supabase.co',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+const supabase = createClient(SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 // ISR: la página se regenera cada 60 s. El stock mostrado puede tener hasta 1 min
 // de antigüedad, pero el checkout valida stock de forma autoritativa (sin_stock 409),
 // así que una insignia "disponible" ligeramente obsoleta no causa sobreventa.

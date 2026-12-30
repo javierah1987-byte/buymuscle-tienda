@@ -1,7 +1,8 @@
 // @ts-nocheck
 'use client'
 import{useEffect,useState}from 'react'
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 function sid(){let i=localStorage.getItem('bm_sid');if(!i){i=Math.random().toString(36).slice(2);localStorage.setItem('bm_sid',i)}return i}
 export default function WishlistBtn({productId,size=24}){

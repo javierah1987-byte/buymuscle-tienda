@@ -4,7 +4,8 @@ import{denyIfUnauthorizedCron}from '@/lib/cronAuth'
 export const dynamic='force-dynamic'
 // GET /api/cron-stock — autorizado por 'Authorization: Bearer <CRON_SECRET>' (Vercel Cron)
 // o, por compat, ?key=<CRON_SECRET>. FAIL-CLOSED: sin CRON_SECRET se deniega (sin default).
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 const h={apikey:K,'Authorization':'Bearer '+K}
 export async function GET(req){

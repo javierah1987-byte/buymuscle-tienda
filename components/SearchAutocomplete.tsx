@@ -1,10 +1,11 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { thumbUrl } from '@/lib/thumb'
 
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 export default function SearchAutocomplete({ placeholder = 'Buscar...' }) {

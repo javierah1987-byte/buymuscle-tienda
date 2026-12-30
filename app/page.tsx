@@ -1,3 +1,4 @@
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import ProductCard from '@/components/ProductCard'
@@ -105,7 +106,7 @@ async function getBanners() {
 // Campañas del slider (artes finales 1600×630 con el texto ya incorporado — se
 // pintan limpias, sin overlay ni título encima). Rehospedadas en nuestro
 // storage: cero hotlink al PrestaShop (destinado a apagarse).
-const SLIDES_CDN = 'https://awwlbepjxuoxaigztugh.supabase.co/storage/v1/object/public/product-images/clon-home/'
+const SLIDES_CDN = SUPABASE_URL + '/storage/v1/object/public/product-images/clon-home/'
 const CAMPAIGN_SLIDES = [
   {id:'camp-proteinas-matrix', image_url:SLIDES_CDN+'slide-1-proteinas-matrix.jpg', url:'/tienda?cat=Proteinas', alt:'Nuevas proteínas iO.GENIX: Whey Nova Matrix y Milk Protein Isolate'},
   {id:'camp-salsas',           image_url:SLIDES_CDN+'slide-2-salsas-siropes.jpg',   url:'/tienda?cat='+encodeURIComponent('Salsas y Siropes'), alt:'Salsas y siropes Gourmet Selection iO.GENIX'},

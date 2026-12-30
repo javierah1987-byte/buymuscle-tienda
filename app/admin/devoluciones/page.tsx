@@ -1,9 +1,10 @@
 // @ts-nocheck
 'use client'
 import{useState}from 'react'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import { authHeaders } from '@/lib/supabaseBrowser'
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 export default function Devoluciones(){
   const[num,setNum]=useState('')
   const[order,setOrder]=useState(null)

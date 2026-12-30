@@ -15,7 +15,8 @@
 // cual y la sigue sirviendo el proxy como siempre. Así nunca apuntamos a un
 // objeto de storage que no hayamos subido.
 
-const CDN = 'https://awwlbepjxuoxaigztugh.supabase.co/storage/v1/object/public/product-images/'
+import { SUPABASE_URL } from './supabaseUrl'
+const CDN = SUPABASE_URL + '/storage/v1/object/public/product-images/'
 const LEGACY_HOST = 'tienda.buymuscle.es'
 
 const REHOSTED: Record<string, string> = {

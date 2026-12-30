@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useCart } from '@/lib/cart'
@@ -12,7 +13,7 @@ import { useState } from 'react'
 function proxyImg(url: string | null | undefined): string {
   if (!url) return '/placeholder.jpg'
   if (url.includes('tienda.buymuscle.es')) {
-    return 'https://awwlbepjxuoxaigztugh.supabase.co/functions/v1/image-proxy?url=' + encodeURIComponent(url)
+    return SUPABASE_URL + '/functions/v1/image-proxy?url=' + encodeURIComponent(url)
   }
   return url
 }

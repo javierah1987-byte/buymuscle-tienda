@@ -1,9 +1,10 @@
 // @ts-nocheck
 'use client'
 import{useEffect,useState}from 'react'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import{useCart}from '@/lib/cart'
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 const ATTS=['Precio','Stock','Calorías / 100g','Proteínas / 100g','Carbohidratos / 100g','Grasas / 100g','Sabores disponibles','Peso / ración','País de fabricación']

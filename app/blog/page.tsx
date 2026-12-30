@@ -1,9 +1,10 @@
 // @ts-nocheck
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import{createClient}from'@supabase/supabase-js'
 import{rehost}from'@/lib/rehostedImages'
 export const revalidate=3600
-const sb=createClient('https://awwlbepjxuoxaigztugh.supabase.co',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+const sb=createClient(SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 export const metadata={title:'Blog | BUYMUSCLE',description:'Articulos sobre nutricion deportiva, suplementacion y entrenamiento.'}
 export default async function BlogPage(){
   const{data:posts}=await sb.from('blog_posts').select('id,slug,title,excerpt,cover_image,category,published_at').eq('published',true).order('published_at',{ascending:false})

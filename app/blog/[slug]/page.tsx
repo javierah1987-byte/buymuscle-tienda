@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import{createClient}from'@supabase/supabase-js'
 import{cache}from'react'
@@ -6,7 +7,7 @@ import{rehost}from'@/lib/rehostedImages'
 
 // Server Component con ISR (mismo patrón que el índice del blog en app/blog/page.tsx).
 export const revalidate=3600
-const sb=createClient('https://awwlbepjxuoxaigztugh.supabase.co',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+const sb=createClient(SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 
 const CAT_COLORS:any={nutricion:'#3b82f6',entrenamiento:'#f59e0b',recetas:'#22c55e',suplementacion:'#ff1e41',lifestyle:'#8b5cf6'}
 

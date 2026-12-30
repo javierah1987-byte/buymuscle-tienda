@@ -1,12 +1,13 @@
 // @ts-nocheck
 'use client'
 import{useState,useEffect}from 'react'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Image from 'next/image'
 // Mismo proxy que ProductCard: Edge Function de Supabase para bypass de hotlink.
 function proxyImg(url){
   if(!url) return '/placeholder.jpg'
   if(typeof url==='string'&&url.includes('tienda.buymuscle.es'))
-    return 'https://awwlbepjxuoxaigztugh.supabase.co/functions/v1/image-proxy?url='+encodeURIComponent(url)
+    return SUPABASE_URL + '/functions/v1/image-proxy?url='+encodeURIComponent(url)
   return url
 }
 export default function ImageGallery({images=[],name=''}){

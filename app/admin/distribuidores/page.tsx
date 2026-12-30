@@ -1,10 +1,11 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { authHeaders } from '@/lib/supabaseBrowser'
 
-const S ='https://awwlbepjxuoxaigztugh.supabase.co'
+const S =SUPABASE_URL
 
 // Grupos de distribuidor con nombre libre → acento único, sin medallas de nivel.
 const LEVEL_COLORS: any = new Proxy({}, { get: () => '#d9b45a' })

@@ -1,8 +1,9 @@
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { createClient } from '@supabase/supabase-js'
 import { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/site'
 
-const S='https://awwlbepjxuoxaigztugh.supabase.co'
+const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
 const BASE = SITE_URL

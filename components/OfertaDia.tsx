@@ -1,11 +1,12 @@
 // @ts-nocheck
 'use client'
+import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useCart } from '@/lib/cart'
 import { canaryWeekStart, todayDaySlot, salePrice } from '@/lib/weeklyOffers'
 
-const SB = 'https://awwlbepjxuoxaigztugh.supabase.co'
+const SB = SUPABASE_URL
 const SK = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 // OFERTA DEL DÍA — leída de weekly_offers (slot del día de HOY en Canarias), la
