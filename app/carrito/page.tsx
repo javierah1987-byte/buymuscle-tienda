@@ -286,7 +286,8 @@ export default function CarritoPage() {
       if(!r.ok || !data.ok){
         if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error === 'sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
-        else if(data.error === 'solo_distribuidores') alert('Tu sesión de distribuidor ha caducado: vuelve a entrar para hacer el pedido por transferencia.')
+        else if(data.error === 'sin_sesion' || data.error === 'solo_distribuidores') alert('Tu sesión de distribuidor ha caducado: vuelve a entrar para hacer el pedido por transferencia.')
+        else if(data.error === 'demasiados_pedidos') alert('Ya has hecho varios pedidos en la última hora. Espera un poco o llámanos al 828 048 310.')
         else alert('No se pudo procesar el pedido. Inténtalo de nuevo o llámanos al 828 048 310.')
         setOrdering(false)
         return

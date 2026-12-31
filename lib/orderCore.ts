@@ -135,7 +135,7 @@ export async function quoteOrder(db, { items = [], discount_code = '', distribut
   let varMap = new Map()
   if(variantIds.length){
     const { data: vars } = await db.from('product_variants')
-      .select('id,product_id,price_modifier,active').in('id', variantIds)
+      .select('id,product_id,price_modifier,active,attribute_values(value)').in('id', variantIds)
     varMap = new Map((vars||[]).map(v => [v.id, v]))
   }
 
@@ -170,7 +170,9 @@ export async function quoteOrder(db, { items = [], discount_code = '', distribut
     lines.push({
       product_id: pid,
       variant_id: vid,
-      product_name: p.name + (it.variant ? ' – ' + it.variant : ''),
+      // El nombre de la variante, de la base (la que se ha validado arriba), no el texto libre del cuerpo: de aquí va al correo, a
+      // order_lines y a la línea de Holded. Sin variante, solo el producto.
+      product_name: p.name + (v?.attribute_values?.value ? ' – ' + v.attribute_values.value : ''),
       qty,
       unit_price: unit,
       line_total: round2(unit * qty),
