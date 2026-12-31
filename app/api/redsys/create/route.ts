@@ -23,7 +23,8 @@ async function resolveDistributor(db, req){
     if(!user) return { pct:0, levelId:null, channel:'web' }
     const { data } = await db.from('distributors')
       .select('level_id,active,distributor_levels(discount_pct)').eq('user_id', user.id).maybeSingle()
-    if(!data || data.active === false) return { pct:0, levelId:null, channel:'web' }
+    // Solo un distribuidor activo (active === true; un nulo no pasa), como en /api/create-order.
+    if(!data || data.active !== true) return { pct:0, levelId:null, channel:'web' }
     return { pct:Number(data.distributor_levels?.discount_pct)||0, levelId:data.level_id ?? null, channel:'distributor' }
   }catch{ return { pct:0, levelId:null, channel:'web' } }
 }
