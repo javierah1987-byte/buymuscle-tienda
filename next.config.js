@@ -5,6 +5,10 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 if (!SUPABASE_URL) throw new Error('Falta la variable NEXT_PUBLIC_SUPABASE_URL (la dirección de Supabase).')
 const SUPABASE = new URL(SUPABASE_URL.trim())
 
+// El TPV de Redsys de este entorno (REDSYS_ENV), el mismo al que manda el pago lib/redsys.ts.
+const { redsysUrl } = require('./lib/redsysDestino')
+const REDSYS = new URL(redsysUrl(process.env.REDSYS_ENV))
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   typescript: { ignoreBuildErrors: true },
@@ -39,7 +43,8 @@ const nextConfig = {
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
-      "form-action 'self' https://www.paypal.com",
+      // El pago con tarjeta y Bizum es un formulario que se envía a Redsys: solo a su TPV de este entorno.
+      "form-action 'self' https://www.paypal.com " + REDSYS.origin,
       "frame-ancestors 'self'",
     ].join('; ')
     return [

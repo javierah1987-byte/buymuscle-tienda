@@ -14,6 +14,7 @@
 // el canal del pedido decide cuál se usa, en línea con las dos series de Holded.
 // ─────────────────────────────────────────────────────────────────────────────
 import crypto from 'crypto'
+import { redsysUrl } from './redsysDestino'
 
 const CFG = {
   merchant: process.env.REDSYS_MERCHANT_CODE || '',
@@ -26,9 +27,8 @@ const CFG = {
   currency: '978', // EUR
 }
 
-export const REDSYS_URL = CFG.env === 'prod'
-  ? 'https://sis.redsys.es/sis/realizarPago'
-  : 'https://sis-t.redsys.es:25443/sis/realizarPago'
+// El mismo destino que deja pasar la CSP de next.config.js (form-action): los dos salen de lib/redsysDestino.js.
+export const REDSYS_URL = redsysUrl(CFG.env)
 
 export function redsysConfigured(){ return !!(CFG.merchant && CFG.secret) }
 
