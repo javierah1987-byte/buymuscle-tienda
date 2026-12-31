@@ -95,12 +95,13 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
             <span style={{ fontSize:16, color:'#bbb', textDecoration:'line-through' }}>{listPrice.toFixed(2)} €</span>
           )}
         </div>
-        <div style={{ fontSize:11, color:'#aaa', marginTop:2 }}>IVA incluido · Compralo ahora y te lo entregamos en 24-48 horas.</div>
+        <div style={{ fontSize:11, color:'#aaa', marginTop:2 }}>{disponible ? 'IVA incluido · Cómpralo ahora y te lo entregamos en 24-48 horas.' : 'IVA incluido'}</div>
       </div>
 
       {formatSlot}
 
-      {sortedTypes.map(typeName => (
+      {/* Si ya no se vende, ni selector ni «Por favor selecciona…»: no se invita a elegir algo que no se puede comprar. */}
+      {disponible && sortedTypes.map(typeName => (
         <div key={typeName} style={{ marginBottom:'1rem' }}>
           <label style={{ display:'block', fontSize:12, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.08em', marginBottom:6 }}>
             {typeName}

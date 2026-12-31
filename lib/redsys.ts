@@ -14,7 +14,7 @@
 // el canal del pedido decide cuál se usa, en línea con las dos series de Holded.
 // ─────────────────────────────────────────────────────────────────────────────
 import crypto from 'crypto'
-import { redsysUrl } from './redsysDestino'
+import { redsysUrl, redsysListo } from './redsysDestino'
 
 const CFG = {
   merchant: process.env.REDSYS_MERCHANT_CODE || '',
@@ -30,7 +30,9 @@ const CFG = {
 // El mismo destino que deja pasar la CSP de next.config.js (form-action): los dos salen de lib/redsysDestino.js.
 export const REDSYS_URL = redsysUrl(CFG.env)
 
-export function redsysConfigured(){ return !!(CFG.merchant && CFG.secret) }
+// Comercio y clave; y en producción, solo con REDSYS_ENV=prod exacto (si no, las rutas dan 503: mejor no cobrar que cobrar en el
+// TPV de pruebas). El mismo criterio que decide, al compilar, si Redsys entra en la CSP (lib/redsysDestino.js).
+export function redsysConfigured(){ return redsysListo(process.env) }
 
 function pad8(buf){ const p=(8 - (buf.length % 8)) % 8; return Buffer.concat([buf, Buffer.alloc(p)]) }
 // Clave por pedido: 3DES-CBC del número de pedido con la clave del comercio (IV=0, sin padding).

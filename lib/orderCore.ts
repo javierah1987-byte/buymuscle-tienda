@@ -147,7 +147,13 @@ export async function quoteOrder(db, { items = [], discount_code = '', distribut
       return { ok:false, error:'no_disponible_distribuidor:'+pid, status:400 }
     const qty = Math.max(1, parseInt(it.qty ?? it.quantity ?? 1))
     const vid = Number(it.variant_id) || null
-    const modifier = (vid && varMap.has(vid)) ? Number(varMap.get(vid).price_modifier || 0) : 0
+    // La variante tiene que existir, ser de este producto y estar activa: si no, se rechaza antes de escribir nada (una de otro
+    // producto cambiaría el precio con su price_modifier, y una inactiva ya no se vende). Activa = active true, lo mismo que piden la
+    // ficha y el TPV para enseñarla (active=eq.true; la columna admite nulos).
+    const v = vid ? varMap.get(vid) : null
+    if(vid && (!v || Number(v.product_id) !== pid || v.active !== true))
+      return { ok:false, error:'variant_unavailable:'+pid+':'+vid, status:400 }
+    const modifier = v ? Number(v.price_modifier || 0) : 0
     // Precio de LISTA (PVP con IGIC) y precio retail BASE (respeta sale_price si on_sale),
     // ambos con el modificador de la variante.
     const listPrice  = round2(Number(p.price_incl_tax) + modifier)

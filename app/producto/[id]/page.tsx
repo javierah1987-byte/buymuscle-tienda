@@ -158,7 +158,7 @@ export default async function ProductoPage({ params }) {
               </div>
             )}
             {disponible&&product.stock>0&&product.stock<=10&&<div style={{background:'#fff3cd',border:'1px solid #ffc107',padding:'8px 14px',marginBottom:12,fontSize:13,fontWeight:700,color:'#856404'}}>
-              Solo quedan {product.stock} unidades!
+              ¡Solo quedan {product.stock} unidades!
             </div>}
             <AddToCartSection product={product} offerPct={offerPct} variantsByType={variantsByType} sortedTypes={typeOrder} hasVariants={hasVariants}
               formatSlot={<FormatPills items={formatSiblings} activeId={product.id}/>}/>

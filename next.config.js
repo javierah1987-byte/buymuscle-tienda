@@ -6,8 +6,11 @@ if (!SUPABASE_URL) throw new Error('Falta la variable NEXT_PUBLIC_SUPABASE_URL (
 const SUPABASE = new URL(SUPABASE_URL.trim())
 
 // El TPV de Redsys de este entorno (REDSYS_ENV), el mismo al que manda el pago lib/redsys.ts.
-const { redsysUrl } = require('./lib/redsysDestino')
-const REDSYS = new URL(redsysUrl(process.env.REDSYS_ENV))
+const { redsysUrl, redsysListo, redsysEnvMal, REDSYS_ENV_MAL } = require('./lib/redsysDestino')
+// En producción, con Redsys configurado, un REDSYS_ENV que no sea «prod» exacto mandaría los pagos al TPV de pruebas: no se compila.
+if (redsysEnvMal(process.env)) throw new Error(REDSYS_ENV_MAL)
+// Redsys entra en la CSP solo si está listo al compilar (el mismo criterio que usa el pago al ejecutar): si no, ningún TPV.
+const REDSYS = redsysListo(process.env) ? ' ' + new URL(redsysUrl(process.env.REDSYS_ENV)).origin : ''
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -43,8 +46,8 @@ const nextConfig = {
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
-      // El pago con tarjeta y Bizum es un formulario que se envía a Redsys: solo a su TPV de este entorno.
-      "form-action 'self' https://www.paypal.com " + REDSYS.origin,
+      // El pago con tarjeta y Bizum es un formulario que se envía a Redsys: solo a su TPV de este entorno (y si no está listo, a ninguno).
+      "form-action 'self' https://www.paypal.com" + REDSYS,
       "frame-ancestors 'self'",
     ].join('; ')
     return [

@@ -77,6 +77,20 @@ export default function CarritoPage() {
   // freno de "solo transferencia"). Tarjeta y Bizum van por Redsys; transferencia por el flujo actual.
   const [payMethod, setPayMethod] = useState('card')
   const [redsysMsg, setRedsysMsg] = useState('')
+  // Qué se le dice si el pago con tarjeta o Bizum no sale. Un particular no tiene transferencia ni PayPal: que lo intente otra
+  // vez o nos escriba (el contacto que enseña la tienda). Al distribuidor se le sigue ofreciendo la transferencia. Se guarda la
+  // clave y el texto sale al pintar, porque la sesión de distribuidor puede llegar después de marcar el KO al cargar.
+  const otraVez = isDistributor
+    ? 'Puedes intentarlo de nuevo o hacer el pedido por transferencia.'
+    : 'Inténtalo de nuevo y, si sigue sin ir, escríbenos a tienda@buymuscle.es o llámanos al 828 048 310.'
+  const MSG_PAGO = {
+    ko: 'El pago no se completó. '+otraVez,
+    no_activo: 'Ahora mismo no podemos cobrar con tarjeta ni con Bizum. '+otraVez,
+    fallo: 'No se pudo iniciar el pago. '+otraVez,
+    no_salio: 'No se ha podido abrir la página de pago del banco. Recarga la página y vuelve a intentarlo. '+(isDistributor
+      ? 'También puedes hacer el pedido por transferencia.'
+      : 'Si sigue sin abrirse, escríbenos a tienda@buymuscle.es o llámanos al 828 048 310.'),
+  }
   // Métodos visibles según segmento. Distribuidor → Transferencia + Bizum + Tarjeta;
   // particular → Tarjeta + Bizum (transferencia fuera).
   const payMethods = isDistributor
@@ -130,23 +144,27 @@ export default function CarritoPage() {
   useEffect(()=>{
     if(typeof window==='undefined') return
     const p=new URLSearchParams(window.location.search)
-    if(p.get('pago')==='ko'){ setPaso(2); setRedsysMsg('El pago no se completó. Puedes intentarlo de nuevo o elegir otro método (transferencia o PayPal).') }
+    if(p.get('pago')==='ko'){ setPaso(2); setRedsysMsg('ko') }
     // "Comprar ya" desde la ficha: salta la revisión del carrito y va directo a DATOS + pago.
     else if(p.get('comprar')==='1'){ setPaso(2) }
   },[])
 
-  // Lo que ya no se vende (inactivo o borrado) sale del carrito guardado, con aviso de qué era. Se mira al
-  // abrir el carrito; si aun así llega a la caja, el servidor lo rechaza con «product_unavailable:<id>» y se
-  // hace lo mismo. Si la consulta falla, no se quita nada: la caja es la que manda.
+  // Lo que ya no se vende sale del carrito con aviso de qué era, y se vuelve al paso 1 (también desde el 2, adonde se llega con
+  // «Comprar ya»). Al abrir el carrito se mira qué productos siguen activos; si aun así llega a la caja, el servidor lo rechaza
+  // (product_unavailable:<id>, variant_unavailable:<id>:<variante> o, a un distribuidor, no_disponible_distribuidor:<id>) y
+  // se quita solo eso. Si la consulta falla, no se quita nada: la caja es la que manda.
   const [aviso, setAviso] = useState('')
-  function quitarNoDisponibles(ids){
-    const fuera = items.filter(i => ids.includes(i.id))
+  // «A», «A» y «B», «A», «B» y «C»: en castellano, el último va con «y».
+  const enLista = (xs) => xs.length > 1 ? xs.slice(0, -1).join(', ')+' y '+xs[xs.length-1] : xs.join('')
+  function quitarLineas(fuera, paraDistribuidores = false){
     if(!fuera.length) return false
     fuera.forEach(i => remove(i.id, i.variant))
-    const nombres = [...new Set(fuera.map(i => '«'+i.name+'»'))]
-    setAviso(nombres.length === 1
-      ? nombres[0]+' ya no está disponible y lo hemos quitado del carrito.'
-      : nombres.join(', ')+' ya no están disponibles y los hemos quitado del carrito.')
+    const nombres = [...new Set(fuera.map(i => '«'+i.name+(i.variant ? ' – '+i.variant : '')+'»'))]
+    const uno = nombres.length === 1
+    setAviso(enLista(nombres)+(paraDistribuidores
+      ? (uno ? ' no está disponible para distribuidores y lo hemos quitado del carrito.' : ' no están disponibles para distribuidores y los hemos quitado del carrito.')
+      : (uno ? ' ya no está disponible y lo hemos quitado del carrito.' : ' ya no están disponibles y los hemos quitado del carrito.')))
+    setPaso(1); window.scrollTo(0, 0)
     return true
   }
   const idsCarrito = [...new Set(items.map(i => i.id))].sort((a,b) => a-b).join(',')
@@ -158,22 +176,29 @@ export default function CarritoPage() {
       .then(d => {
         if(!vivo || !Array.isArray(d)) return
         const activos = new Set(d.filter(p => p.active !== false).map(p => p.id))
-        quitarNoDisponibles(idsCarrito.split(',').map(Number).filter(id => !activos.has(id)))
+        quitarLineas(items.filter(i => !activos.has(i.id)))
       })
       .catch(()=>{})
     return ()=>{ vivo = false }
   },[idsCarrito]) // eslint-disable-line react-hooks/exhaustive-deps
   function cajaNoDisponible(error){
-    const m = /^product_unavailable:(\d+)$/.exec(String(error || ''))
-    if(!m) return false
-    if(!quitarNoDisponibles([Number(m[1])])) setAviso('Uno de los productos del carrito ya no está disponible. Revisa el carrito y vuelve a intentarlo.')
-    setPaso(1); window.scrollTo(0, 0)
+    const e = String(error || '')
+    const p = /^product_unavailable:(\d+)$/.exec(e), v = /^variant_unavailable:(\d+):(\d+)$/.exec(e), d = /^no_disponible_distribuidor:(\d+)$/.exec(e)
+    if(!p && !v && !d) return false
+    // De una variante, solo esa línea (producto y sabor); de un producto, todas las suyas.
+    const fuera = v ? items.filter(i => i.id === Number(v[1]) && Number(i.variantId) === Number(v[2]))
+      : items.filter(i => i.id === Number((p || d)[1]))
+    if(!quitarLineas(fuera, !!d)){
+      setAviso('Uno de los productos del carrito ya no está disponible. Revisa el carrito y vuelve a intentarlo.')
+      setPaso(1); window.scrollTo(0, 0)
+    }
     return true
   }
 
   const subtotal = items.reduce((s,i)=>s+i.price*i.qty,0)
   const shippingFree = subtotal >= 50
-  const shipping = shippingFree ? 0 : 4.90
+  // Con el carrito vacío (por ejemplo, si se quita lo último que ya no se vende) no hay envío que cobrar ni que anunciar.
+  const shipping = (shippingFree || !items.length) ? 0 : 4.90
   // Se recalcula en cliente por si el carrito cambia tras aplicar el cupón
   // (misma aritmética que el servidor: % sobre subtotal o importe fijo capado).
   const discountAmt = discountInfo
@@ -262,7 +287,7 @@ export default function CarritoPage() {
   // Pago con TARJETA o BIZUM vía Redsys (TPV del banco). Crea el pedido 'pending' en
   // servidor y redirige el navegador al TPV con el formulario firmado. Si Redsys aún
   // no está configurado (sin claves del banco) el endpoint responde 503 y lo avisamos
-  // con claridad, sin romper el checkout (siguen disponibles transferencia y PayPal).
+  // con claridad (MSG_PAGO), sin romper el checkout.
   async function doRedsys(method){
     if(!form.name||!form.email){ alert('Por favor indica tu nombre y email para continuar'); return }
     if(!items.length) return
@@ -273,14 +298,14 @@ export default function CarritoPage() {
       if(session?.access_token) headers['Authorization'] = 'Bearer ' + session.access_token
       const r = await fetch('/api/redsys/create', { method:'POST', headers, body: JSON.stringify({ ...orderPayload(), method }) })
       if(r.status===503){
-        setRedsysMsg('El pago con tarjeta y Bizum se activará en cuanto el banco (BBVA) nos entregue las claves del TPV. Mientras, puedes pagar por transferencia o con PayPal.')
+        setRedsysMsg('no_activo')
         setOrdering(false); return
       }
       const data = await r.json().catch(()=>({}))
       if(!r.ok || !data.ok || !data.redsys){
         if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error==='sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
-        else setRedsysMsg('No se pudo iniciar el pago con tarjeta. Inténtalo de nuevo o usa transferencia/PayPal.')
+        else setRedsysMsg('fallo')
         setOrdering(false); return
       }
       // Redirección al TPV de Redsys: auto-submit de un formulario POST con los 3 campos firmados.
@@ -291,6 +316,12 @@ export default function CarritoPage() {
       addField('Ds_MerchantParameters', data.redsys.Ds_MerchantParameters)
       addField('Ds_Signature', data.redsys.Ds_Signature)
       document.body.appendChild(f)
+      // Si el formulario no sale (la CSP de una página cargada antes de una subida, una extensión…), el botón no se queda en
+      // «Redirigiendo…»: vuelve con un aviso al momento si la CSP lo bloquea, y si no, a los 10 s sin salir de aquí.
+      const noSalio = () => { clearTimeout(t); document.removeEventListener('securitypolicyviolation', alBloquear); setRedsysMsg('no_salio'); setOrdering(false) }
+      const alBloquear = (ev) => { if(ev.effectiveDirective === 'form-action' || ev.violatedDirective === 'form-action') noSalio() }
+      document.addEventListener('securitypolicyviolation', alBloquear)
+      const t = setTimeout(noSalio, 10000)
       f.submit()  // el carrito se conserva por si el pago sale KO; se vacía al confirmar el pedido pagado
     }catch(e){
       setRedsysMsg('Error de conexión al iniciar el pago. Inténtalo de nuevo.')
@@ -428,7 +459,7 @@ export default function CarritoPage() {
               <div style={{display:'flex',justifyContent:'space-between',fontSize:13,color:shippingFree?'#22c55e':'#555'}}>
                 <span>Envio</span><span>{shippingFree?'🎉 GRATIS':shipping.toFixed(2)+' €'}</span>
               </div>
-              {!shippingFree&&<div style={{fontSize:11,color:'#aaa',textAlign:'right'}}>Faltan {(50-subtotal).toFixed(2)} € para envio gratis</div>}
+              {!shippingFree&&items.length>0&&<div style={{fontSize:11,color:'#aaa',textAlign:'right'}}>Faltan {(50-subtotal).toFixed(2)} € para envio gratis</div>}
             </div>
             <div style={{borderTop:'2px solid #111',paddingTop:12,marginTop:8,display:'flex',justifyContent:'space-between',fontSize:17,fontWeight:900,color:'#111'}}>
               <span>TOTAL</span><span style={{color:'#ff1e41'}}>{total.toFixed(2)} €</span>
@@ -491,7 +522,7 @@ export default function CarritoPage() {
                   </>
                 )}
 
-                {redsysMsg && <div style={{marginTop:8,padding:'10px 12px',background:'#fff8e1',border:'1px solid #ffe0a3',borderRadius:6,fontSize:12,color:'#8a6d3b'}}>{redsysMsg}</div>}
+                {redsysMsg && <div role="status" style={{marginTop:8,padding:'10px 12px',background:'#fff8e1',border:'1px solid #ffe0a3',borderRadius:6,fontSize:12,color:'#8a6d3b'}}>{MSG_PAGO[redsysMsg] || redsysMsg}</div>}
 
                 {showPaypal && process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID && (
                   <>

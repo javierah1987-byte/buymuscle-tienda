@@ -96,7 +96,11 @@ export async function POST(req){
       const qty = Math.max(1, parseInt(it.qty ?? it.quantity ?? 1))
       let unit = (p.on_sale && p.sale_price) ? Number(p.sale_price) : Number(p.price_incl_tax)
       const vid = Number(it.variant_id) || null
-      if(vid && varMap.has(vid)) unit += Number(varMap.get(vid).price_modifier || 0)
+      // La variante, como en la web (lib/orderCore.ts): que exista, sea de este producto y esté activa; si no, no se escribe nada.
+      const v = vid ? varMap.get(vid) : null
+      if(vid && (!v || Number(v.product_id) !== pid || v.active !== true))
+        return NextResponse.json({ ok:false, error:'variant_unavailable:'+pid+':'+vid }, { status:400 })
+      if(v) unit += Number(v.price_modifier || 0)
       // Descuento por LÍNEA si viene (sobreescribe el global); clampado igual que el global.
       const lineDiscPct = it.discount_pct != null ? Math.min(MAX_TPV_DISCOUNT, Math.max(0, Number(it.discount_pct) || 0)) : disc
       unit = round2(unit * (1 - lineDiscPct / 100))
