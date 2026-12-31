@@ -47,13 +47,15 @@ async function findOrCreateContact(email: string, name: string, phone?: string) 
 }
 
 // La factura de Holded de un pedido, entre las del contacto (de dos días antes de hacerse el pedido a mañana): la que lleva su número
-// en las notas («Pedido …» de la web y el admin, «Venta TPV …» del TPV). { sabe: false } si Holded no da una lista.
+// en las notas («Pedido …» de la web y el admin, «Venta TPV …» del TPV). { sabe: false } si Holded no da una lista, o si la da con
+// facturas pero ninguna trae las notas ni la descripción como texto: entonces no se puede saber si está la del pedido.
 async function facturaDelPedido(contactId: string, order: any): Promise<{ sabe: boolean; id?: string | null }> {
   const desde = Math.floor(new Date(order.created_at).getTime() / 1000) - 2 * 86400
   const hasta = Math.floor(Date.now() / 1000) + 86400
   const r = await holdedFetch(`/documents/invoice?contactid=${encodeURIComponent(contactId)}&starttmp=${desde}&endtmp=${hasta}`)
   const lista = Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : null
   if (!lista) return { sabe: false }
+  if (lista.length && !lista.some((d: any) => typeof d?.notes === 'string' || typeof d?.desc === 'string')) return { sabe: false }
   const num = String(order.order_number || '')
   const f = num ? lista.find((d: any) => String(d?.notes || '').includes(num) || String(d?.desc || '').includes(num)) : null
   return { sabe: true, id: f?.id || null }
