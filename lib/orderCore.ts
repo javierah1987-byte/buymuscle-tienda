@@ -43,21 +43,57 @@ export function adminDb(){
 // Para el HTML del correo: lo que llega del cliente (el nombre, la dirección, la variante que va en el nombre de la línea) va escapado,
 // para que nadie meta etiquetas ni enlaces en un correo que sale de pedidos@buymuscle.es.
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+// La forma social de ENDORFINATE, tal como consta hoy en el Registro Mercantil. Si cambia, se cambia aquí y solo aquí: la usan el
+// bloque legal y el pie del correo del pedido.
+const FORMA_SOCIAL = 'S.L.U.'
+const eur = (n) => round2(n).toFixed(2) + ' €'
+// El plazo de entrega, por el código postal: 24-48 h en la provincia de Las Palmas (35); en la de Santa Cruz de Tenerife (38) y en
+// cualquier otro caso, 24-72 h, para no prometer nunca menos. El mismo valor va en la línea del plazo y en el bloque legal.
+const plazoDeEntrega = (cp) => String(cp ?? '').trim().startsWith('35') ? '24-48 h' : '24-72 h'
+// La información de la compra que debe llevar la confirmación, entre el botón y el pie. Al distribuidor, solo el vendedor y el total.
+function bloqueLegal(order, envio, plazo){
+  const vinetas = [
+    'Vendedor: ENDORFINATE, ' + FORMA_SOCIAL + ' (BUYMUSCLE) · NIF B76251594 · Alcalde Manuel Amador Rodríguez 23, 35200 Telde (Las Palmas) · tienda@buymuscle.es · 828 048 310.',
+    'Total: ' + eur(order.total) + ' con el IGIC incluido; envío: ' + envio + '.',
+  ]
+  if(!String(order.channel || '').includes('distributor')) vinetas.push(
+    'Entrega: solo en Canarias, en ' + plazo + ' laborables desde que se confirma el pago y, en cualquier caso, en 30 días naturales como máximo.',
+    'Desistimiento: tienes 14 días naturales desde que recibes el pedido para desistir sin dar explicaciones, escribiendo a tienda@buymuscle.es. Te devolvemos todo lo que pagaste, incluido el envío; el coste directo de devolver los productos lo pagas tú. Los suplementos y alimentos con el precinto abierto no se pueden devolver, por razones de salud e higiene.',
+    'Garantía: todos los productos tienen la garantía legal de 3 años desde la entrega.',
+    'Reclamaciones: tienda@buymuscle.es, 828 048 310 o en la tienda. Te contestamos en 15 días como máximo.',
+  )
+  return '<div style="margin-top:24px;padding-top:16px;border-top:1px solid #eee;font-size:11px;color:#888;line-height:1.5">'
+    + '<p style="margin:0 0 6px;font-weight:700;color:#666">Información importante sobre tu compra</p>'
+    + '<ul style="margin:0;padding-left:16px">' + vinetas.map(v => '<li>' + v + '</li>').join('') + '</ul></div>'
+}
 async function sendEmail(order, lines){
   const key = process.env.RESEND_API_KEY
   if(!key || !order.customer_email) return
-  const rows = lines.map(l => '<tr><td style="padding:8px 12px;border-bottom:1px solid #f0f0f0">'+esc(l.product_name||'Producto')+'</td><td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center">'+(l.qty||1)+'</td><td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:right">'+round2(l.unit_price).toFixed(2)+' €</td></tr>').join('')
+  // Cada fila con su importe (unidad × cantidad) y, debajo, el envío y, si lo hay, el descuento: así las filas suman el total.
+  const celda = 'padding:8px 12px;border-bottom:1px solid #f0f0f0'
+  const importe = (l) => round2(Number(l.unit_price) * Number(l.qty || 1))
+  const fila = (a, cant, b) => '<tr><td style="'+celda+'">'+a+'</td><td style="'+celda+';text-align:center">'+cant+'</td><td style="'+celda+';text-align:right">'+b+'</td></tr>'
+  const rows = lines.map(l => fila(esc(l.product_name||'Producto'), l.qty||1, eur(importe(l)))).join('')
+  const envioNum = round2(Number(order.shipping_cost) || 0)
+  const envio = envioNum > 0 ? eur(envioNum) : 'Gratis'
+  // El pedido no guarda el descuento en euros (con un cupón de importe fijo, discount_pct queda en 0): es lo que falta para el total.
+  const descuento = round2(lines.reduce((s, l) => s + importe(l), 0) + envioNum - Number(order.total))
+  const extra = fila('Envío', '', envio) + (descuento > 0 ? fila('Descuento', '', '−' + eur(descuento)) : '')
+  const plazo = plazoDeEntrega(order.shipping_postal_code)
   // Los pedidos 'pending' (transferencia/efectivo) aún no están pagados:
   // el email no debe decir "confirmado" hasta que el pago se verifique.
   const paid = order.status === 'paid'
   const subject = paid
-    ? 'Pedido '+order.order_number+' confirmado ✔️'
+    ? 'Pago recibido: tu pedido '+order.order_number+' está confirmado'
     : 'Pedido '+order.order_number+' recibido — pendiente de pago'
   const heading = paid ? 'Pedido confirmado ✔️' : 'Pedido recibido — pendiente de pago'
   const intro = paid
-    ? 'gracias por tu pedido.'
+    ? 'hemos recibido el pago. Gracias por tu compra: ahora preparamos tu pedido y te lo enviamos.'
     : 'hemos recibido tu pedido. Está <strong>pendiente de pago</strong>: en breve recibirás las instrucciones para completar la transferencia.'
-  const html = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto"><div style="background:#ff1e41;padding:24px 32px;text-align:center"><h1 style="color:white;margin:0;font-size:28px;font-weight:900;font-style:italic">BUYMUSCLE</h1></div><div style="padding:32px"><h2>'+heading+'</h2><p>Hola <strong>'+esc(order.customer_name||'cliente')+'</strong>, '+intro+'</p><div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:18px;font-weight:700">Número: <span style="color:#ff1e41">'+esc(order.order_number)+'</span></p></div><table style="width:100%;border-collapse:collapse;margin:16px 0"><thead><tr style="background:#f0f0f0"><th style="padding:10px 12px;text-align:left">Producto</th><th style="padding:10px 12px;text-align:center">Cant.</th><th style="padding:10px 12px;text-align:right">Precio</th></tr></thead><tbody>'+rows+'</tbody></table><div style="border-top:2px solid #ff1e41;padding-top:16px;text-align:right"><p style="margin:4px 0;font-size:18px;font-weight:700">Total: '+round2(order.total).toFixed(2)+' €</p><p style="margin:4px 0;color:#888;font-size:13px">IGIC incluido · Envío estimado 24-48h</p></div><div style="margin:24px 0;padding:16px;background:#f8f8f8"><p style="margin:0;font-size:13px;color:#666">📍 <strong>Dirección:</strong> '+esc(order.shipping_address||'')+', '+esc(order.shipping_city||'')+' '+esc(order.shipping_postal_code||'')+'</p></div><p style="color:#666;font-size:13px">Dudas: <strong>+34 828 048 310</strong> o <a href="mailto:tienda@buymuscle.es" style="color:#ff1e41">tienda@buymuscle.es</a></p><a href="'+SITE_URL+'/mi-cuenta" style="display:inline-block;margin-top:16px;background:#ff1e41;color:white;padding:12px 24px;text-decoration:none;font-weight:700">Ver mi cuenta</a></div><div style="background:#111;padding:16px 32px;text-align:center"><p style="color:#666;font-size:12px;margin:0">&copy; 2025 BuyMuscle · Alcalde Manuel Amador Rodríguez 23, Telde</p></div></body></html>'
+  // El nombre de pila (la primera palabra, como en /pedido-confirmado), escapado y en negrita; sin nombre, «Hola,».
+  const nombre = String(order.customer_name ?? '').trim().split(/\s+/)[0]
+  const saludo = 'Hola' + (nombre ? ' <strong>'+esc(nombre)+'</strong>' : '') + ', ' + intro
+  const html = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto"><div style="background:#ff1e41;padding:24px 32px;text-align:center"><h1 style="color:white;margin:0;font-size:28px;font-weight:900;font-style:italic">BUYMUSCLE</h1></div><div style="padding:32px"><h2>'+heading+'</h2><p>'+saludo+'</p><div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:18px;font-weight:700">Número: <span style="color:#ff1e41">'+esc(order.order_number)+'</span></p></div><table style="width:100%;border-collapse:collapse;margin:16px 0"><thead><tr style="background:#f0f0f0"><th style="padding:10px 12px;text-align:left">Producto</th><th style="padding:10px 12px;text-align:center">Cant.</th><th style="padding:10px 12px;text-align:right">Importe</th></tr></thead><tbody>'+rows+extra+'</tbody></table><div style="border-top:2px solid #ff1e41;padding-top:16px;text-align:right"><p style="margin:4px 0;font-size:18px;font-weight:700">Total: '+round2(order.total).toFixed(2)+' €</p><p style="margin:4px 0;color:#888;font-size:13px">IGIC incluido</p></div><p style="margin:16px 0 0;font-size:13px;color:#666">Plazo de entrega: '+plazo+' laborables desde el pago.</p><div style="margin:24px 0;padding:16px;background:#f8f8f8"><p style="margin:0;font-size:13px;color:#666">📍 <strong>Dirección de entrega:</strong> '+esc(order.shipping_address||'')+', '+esc(order.shipping_city||'')+' '+esc(order.shipping_postal_code||'')+'</p></div><p style="color:#666;font-size:13px">Dudas: <strong>+34 828 048 310</strong> o <a href="mailto:tienda@buymuscle.es" style="color:#ff1e41">tienda@buymuscle.es</a></p><a href="'+SITE_URL+'/mi-cuenta" style="display:inline-block;margin-top:16px;background:#ff1e41;color:white;padding:12px 24px;text-decoration:none;font-weight:700">Ver mis pedidos</a><p style="margin:8px 0 0;font-size:12px;color:#888">Entra con este correo: te mandamos un código y no necesitas contraseña.</p>'+bloqueLegal(order, envio, plazo)+'</div><div style="background:#111;padding:16px 32px;text-align:center"><p style="color:#666;font-size:12px;margin:0">BUYMUSCLE · ENDORFINATE, '+FORMA_SOCIAL+' · NIF B76251594 · Alcalde Manuel Amador Rodríguez 23, 35200 Telde (Las Palmas)</p></div></body></html>'
   await fetch('https://api.resend.com/emails',{method:'POST',headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from:'BUYMUSCLE <pedidos@buymuscle.es>',to:order.customer_email,subject,html})}).catch(console.error)
 }
 

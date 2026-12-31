@@ -25,9 +25,20 @@ export function cortar(texto, max){
   return (i >= max * 0.6 ? texto.slice(0, i) : texto.slice(0, max)).replace(/[\s,;:.·–—-]+$/, '') + '…'
 }
 
+// Para comparar el nombre y la marca: en minúsculas, sin tildes, y cada tramo que no sea letra ni cifra, un espacio.
+const plano = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^0-9a-z]+/).filter(Boolean).join(' ')
+
+// «{Nombre} de {Marca}», salvo que no haya marca, que el nombre ya la lleve (como palabras enteras) o que sea BuyMuscle, se escriba
+// como se escriba: la frase ya acaba en «en BuyMuscle Canarias», y esa marca la llevan también productos de otras.
+export function conMarca(p){
+  const m = plano(p.brand)
+  const sobra = !m || m.replace(/ /g, '') === 'buymuscle' || (' ' + plano(p.name) + ' ').includes(' ' + m + ' ')
+  return sobra ? p.name : p.name + ' de ' + p.brand
+}
+
 // p: la fila de products con categories(name). Inactivo = active false, el mismo criterio que la ficha y la caja.
 export function metaDescripcion(p){
-  const quien = p.name + (p.brand ? ' de ' + p.brand : '')
+  const quien = conMarca(p)
   if(p.active === false){
     const cat = p.categories?.name
     return quien + ': ahora no está disponible. Mira otros productos ' + (cat ? 'de ' + cat + ' ' : '') + 'en BuyMuscle Canarias.'
