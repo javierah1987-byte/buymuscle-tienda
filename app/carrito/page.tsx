@@ -470,7 +470,7 @@ export default function CarritoPage() {
                 {[['name','Nombre completo *'],['email','Email *'],['phone','Telefono'],['address','Direccion'],['city','Ciudad'],['postal_code','Cod. Postal'],['province','Provincia'],['nif','NIF/CIF']].map(([k,l])=>(
                   <div key={k} style={{gridColumn:k==='address'||k==='notes'?'1/-1':'auto'}}>
                     <label style={{fontSize:11,fontWeight:700,color:'#888',textTransform:'uppercase',letterSpacing:'0.06em',display:'block',marginBottom:4}}>{l}</label>
-                    <input value={form[k]} onChange={e=>setForm(f=>({...f,[k]:e.target.value}))} aria-label={l.replace(' *','')}
+                    <input type={k==='email'?'email':'text'} value={form[k]} onChange={e=>setForm(f=>({...f,[k]:e.target.value}))} aria-label={l.replace(' *','')}
                       style={{width:'100%',padding:'9px 12px',border:'1px solid #e0e0e0',borderRadius:4,fontSize:13,fontFamily:'inherit',boxSizing:'border-box'}}/>
                   </div>
                 ))}

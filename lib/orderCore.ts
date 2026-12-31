@@ -7,6 +7,7 @@ import crypto from 'crypto'
 import { SITE_URL } from './site'
 import { activeOfferPctByProduct } from './weeklyOffers'
 import { precioUnidad, round2, ENVIO_GRATIS_DESDE, ENVIO } from './precio'
+import { normEmail } from './misPedidosOtp'
 
 export const IGIC = 0.07           // Canarias: IGIC general 7%
 export const SHIP_FREE_FROM = ENVIO_GRATIS_DESDE   // 50 €, de lib/precio.ts: el carrito usa los mismos
@@ -286,6 +287,8 @@ export async function persistOrder(db, body, opts = {}){
       return { ok:false, error:'total_cambiado', status:409, total: totals.totalGross, descuento: totals.discountAmt, lineas }
   }
   const customer = opts.customer || body.customer || {}
+  // El correo, como lo busca «Mis pedidos» (normEmail: sin espacios y en minúsculas): guardado con una mayúscula, el código no llegaba.
+  const email = normEmail(customer.email) || null
   const status = opts.status || 'pending'
   const payment_method = opts.payment_method || body.payment_method || 'card'
   // Ver CANALES arriba: valor no permitido → INSERT rechazado; y nunca del cliente.
@@ -297,7 +300,7 @@ export async function persistOrder(db, body, opts = {}){
     idempotency_key: idemKey,
     channel,
     customer_name: customer.name || null,
-    customer_email: customer.email || null,
+    customer_email: email,
     customer_phone: customer.phone || null,
     customer_nif: customer.nif || null,
     shipping_address: customer.address || null,
@@ -372,10 +375,10 @@ export async function persistOrder(db, body, opts = {}){
     try { await db.rpc('increment_coupon_uses', { p_id: couponRow.id }) } catch {}
   }
 
-  if(customer.email){
+  if(email){
     try {
       await db.from('customers').upsert({
-        email: customer.email,
+        email,
         name: customer.name || '',
         phone: customer.phone || '',
         last_order_date: new Date().toISOString(),
@@ -386,7 +389,7 @@ export async function persistOrder(db, body, opts = {}){
     try {
       await db.from('abandoned_carts')
         .update({ recovered: true })
-        .eq('email', String(customer.email).toLowerCase())
+        .eq('email', email)
         .eq('recovered', false)
     } catch {}
   }

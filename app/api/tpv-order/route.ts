@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { conTope } from '@/lib/orderCore'
+import { normEmail } from '@/lib/misPedidosOtp'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -141,12 +142,14 @@ export async function POST(req){
     }
 
     // 4. Crear pedido (status 'paid' = venta presencial cobrada)
+    // El correo, como lo busca «Mis pedidos» (normEmail: sin espacios y en minúsculas).
+    const correo = normEmail(customer.email)
     const order_number = genId()
     const { data: orderRow, error: orderErr } = await db.from('orders').insert({
       order_number,
       channel,
       customer_name: customer.name || 'Venta directa',
-      customer_email: customer.email || 'tpv@buymuscle.es',
+      customer_email: correo || 'tpv@buymuscle.es',
       customer_nif: customer.nif || null,
       subtotal: base,
       tax_amount: taxAmount,
@@ -198,10 +201,10 @@ export async function POST(req){
 
     // 7. CRM: upsert cliente si dio email/NIF (best-effort). En try/catch: el constructor de supabase-js no tiene .catch(), y un
     // .catch() aquí lanzaba con la venta ya guardada (el TPV recibía un 500 y la factura no se pedía).
-    if(customer.email && customer.email !== 'tpv@buymuscle.es'){
+    if(correo && correo !== 'tpv@buymuscle.es'){
       try {
         await db.from('customers').upsert({
-          email: customer.email,
+          email: correo,
           name: customer.name || '',
           last_order_date: new Date().toISOString(),
         }, { onConflict: 'email' })
