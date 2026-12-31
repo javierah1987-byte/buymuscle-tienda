@@ -43,8 +43,9 @@ export function adminDb(){
 // Para el HTML del correo: lo que llega del cliente (el nombre, la dirección, la variante que va en el nombre de la línea) va escapado,
 // para que nadie meta etiquetas ni enlaces en un correo que sale de pedidos@buymuscle.es.
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
-// La forma social de ENDORFINATE, tal como consta hoy en el Registro Mercantil. Si cambia, se cambia aquí y solo aquí: la usan el
-// bloque legal y el pie del correo del pedido.
+// La forma social de ENDORFINATE, tal como consta hoy en el Registro Mercantil; la usan el bloque legal y el pie del correo del pedido.
+// No es el único sitio: las páginas del aviso legal (app/aviso-legal/page.tsx) y de la política de privacidad
+// (app/politica-privacidad/page.tsx) la llevan escrita en su texto. Si cambia, se cambia aquí y en esas dos páginas.
 const FORMA_SOCIAL = 'S.L.U.'
 const eur = (n) => round2(n).toFixed(2) + ' €'
 // El plazo de entrega, por el código postal: 24-48 h en la provincia de Las Palmas (35); en la de Santa Cruz de Tenerife (38) y en
