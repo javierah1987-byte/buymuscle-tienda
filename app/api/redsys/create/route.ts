@@ -51,7 +51,8 @@ export async function POST(req){
       payment_method: 'redsys',
       // Aún no está cobrado: el correo, el WhatsApp y la factura van con la notificación, al pasar a «paid».
       avisosAlPagar: true,
-      channel: dist.channel,
+      // El canal del pedido, uno de CANALES (lib/orderCore): el distribuidor, como en la transferencia (su serie en Holded y su correo).
+      channel: dist.channel === 'distributor' ? 'online_distributor' : 'online_retail',
       distributorDiscountPct: dist.pct,
       distributorLevelId: dist.levelId,
       // La guarda del total: si el carrito enseña otro, 409 sin crear el pedido (antes quedaba un «pending» que no iba al banco).
