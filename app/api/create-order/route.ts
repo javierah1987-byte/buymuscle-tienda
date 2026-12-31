@@ -31,9 +31,9 @@ async function resolveDistributor(db, req){
   }catch{ return { pct: 0, levelId: null, channel: 'online_retail' } }
 }
 
-// POST /api/create-order — checkout web. Crea el pedido como 'pending'
-// (pago no verificado: transferencia). Si el que compra es un distribuidor
-// autenticado, aplica su descuento de grupo en SERVIDOR y marca el canal
+// POST /api/create-order — checkout web, solo de un distribuidor con sesión y por
+// transferencia. Crea el pedido como 'pending' (pago no verificado). Aplica el
+// descuento de grupo del distribuidor en SERVIDOR y marca el canal
 // 'online_distributor' (→ serie B2B en Holded; el `.includes('distributor')` de
 // orderCore lo detecta igual). Los canales válidos están en CANALES (lib/orderCore):
 // son los de la restricción orders_channel_check, y usar otro tumbaba el INSERT.
@@ -46,10 +46,17 @@ export async function POST(req){
     const body = await req.json()
 
     const dist = await resolveDistributor(db, req)
+    // Solo un distribuidor con sesión y por transferencia: es lo único que la tienda manda por aquí (un particular paga con tarjeta o
+    // Bizum, por /api/redsys/create, y PayPal va por /api/paypal). Sin esto, cualquiera podía crear pedidos «pending», con el método que
+    // quisiera, y hacer salir sus correos, WhatsApp y facturas. Antes de escribir nada.
+    if(dist.channel !== 'online_distributor')
+      return NextResponse.json({ ok:false, error:'solo_distribuidores' }, { status:401 })
+    if(body?.payment_method !== 'transfer')
+      return NextResponse.json({ ok:false, error:'solo_transferencia' }, { status:403 })
 
     const res = await persistOrder(db, body, {
       status: 'pending',
-      payment_method: body.payment_method || 'card',
+      payment_method: 'transfer',
       channel: dist.channel,
       distributorDiscountPct: dist.pct,
       distributorLevelId: dist.levelId,
