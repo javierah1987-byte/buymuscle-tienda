@@ -54,7 +54,10 @@ export async function POST(req){
       channel: dist.channel,
       distributorDiscountPct: dist.pct,
       distributorLevelId: dist.levelId,
+      // La guarda del total: si el carrito enseña otro, 409 sin crear el pedido (antes quedaba un «pending» que no iba al banco).
+      guardaTotal: true,
     })
+    // En el 409 de la guarda van el total, el descuento y las líneas de la caja.
     if(!res.ok) return NextResponse.json(res, { status: res.status || 400 })
 
     // Redsys exige nº de pedido de 4-12 chars, los 4 primeros numéricos, ÚNICO por

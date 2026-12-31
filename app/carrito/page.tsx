@@ -130,7 +130,7 @@ export default function CarritoPage() {
   // Clave de idempotencia: una por carga de página. Si la red móvil reintenta
   // o el cliente pulsa dos veces, el servidor devuelve el MISMO pedido en vez
   // de crear un duplicado.
-  // Si la caja cobraría otro total (la guarda de doRedsys), la clave se cambia: el siguiente clic hace un pedido nuevo con el carrito de ese
+  // Si la caja cobraría otro total (totalCambiado), la clave se cambia: el siguiente clic hace un pedido nuevo con el carrito de ese
   // momento, no el de antes.
   const nuevaClave = () => (typeof crypto !== 'undefined' && crypto.randomUUID)
     ? crypto.randomUUID()
@@ -251,10 +251,22 @@ export default function CarritoPage() {
     }
   }
 
+  // La caja cobraría otro total que el que se ve (un precio que ha cambiado, un carrito de antes): no hay pedido. El carrito se pone a sus
+  // precios (y sin el cupón, si ya no lo aplica) y se cambia la clave, para que el siguiente clic haga el pedido con lo que se ve.
+  // Devuelve el aviso; «para» acaba la frase («para pagar», «para hacer el pedido»).
+  function totalCambiado(data, para){
+    setIdemKey(nuevaClave())
+    const cobra = Number(data.total)
+    if(!Array.isArray(data.lineas) || !Number.isFinite(cobra)) return 'Tu carrito ha cambiado desde el último intento. Revísalo y vuelve a pulsar '+para+'.'
+    ponPrecios(data.lineas)
+    if(discountInfo && !(Number(data.descuento) > 0)){ setDiscountInfo(null); setDiscountMsg('El cupón ya no vale para este pedido.') }
+    return 'El precio ha cambiado: el total de tu pedido es ahora de '+cobra.toFixed(2)+' €. Revísalo y vuelve a pulsar '+para+'.'
+  }
+
   async function doOrder(method) {
     if(!form.name||!form.email){ alert('Por favor indica tu nombre y email para continuar'); return }
     if(!items.length){ return }
-    setOrdering(true)
+    setOrdering(true); setRedsysMsg('')
     try {
       // Si hay sesión de distribuidor, adjuntamos su token para que el servidor
       // aplique su descuento de grupo (el % se valida y se calcula en servidor).
@@ -280,10 +292,13 @@ export default function CarritoPage() {
           payment_method: method || 'transfer',
           discount_code: discountInfo ? coupon.trim() : '',
           idempotency_key: idemKey,
+          // El total que se ve, con el envío y el cupón: si la caja cobraría otro, contesta 409 y no hace el pedido.
+          total_visto: total,
         })
       })
       const data = await r.json()
       if(!r.ok || !data.ok){
+        if(r.status === 409 && data.error === 'total_cambiado'){ setRedsysMsg(totalCambiado(data, 'para hacer el pedido')); setOrdering(false); return }
         if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error === 'sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
         else if(data.error === 'sin_sesion' || data.error === 'solo_distribuidores') alert('Tu sesión de distribuidor ha caducado: vuelve a entrar para hacer el pedido por transferencia.')
@@ -313,32 +328,25 @@ export default function CarritoPage() {
       const { data:{ session } } = await supabase.auth.getSession()
       const headers = { 'Content-Type':'application/json' }
       if(session?.access_token) headers['Authorization'] = 'Bearer ' + session.access_token
-      const r = await fetch('/api/redsys/create', { method:'POST', headers, body: JSON.stringify({ ...orderPayload(), method }) })
+      // total_visto: el total que se ve; si la caja cobraría otro, contesta 409 y no crea el pedido.
+      const r = await fetch('/api/redsys/create', { method:'POST', headers, body: JSON.stringify({ ...orderPayload(), method, total_visto: total }) })
       if(r.status===503){
         setRedsysMsg('no_activo')
         setOrdering(false); return
       }
       const data = await r.json().catch(()=>({}))
       if(!r.ok || !data.ok || !data.redsys){
+        if(r.status === 409 && data.error === 'total_cambiado'){ setRedsysMsg(totalCambiado(data, 'para pagar')); setOrdering(false); return }
         if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error==='sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
         else setRedsysMsg('fallo')
         setOrdering(false); return
       }
-      // El banco cobra lo que devuelve la caja. Si no es lo que enseña el carrito (un precio que ha cambiado, un carrito de antes),
-      // no se va al banco: el carrito se pone a los precios de la caja (y sin el cupón, si la caja ya no lo aplica), se dice el total
-      // nuevo y se cambia la clave, para que el siguiente clic haga el pedido con lo que se ve.
+      // El banco cobra lo que devuelve la caja. La caja ya compara con total_visto, pero la repetición de un pedido ya hecho (su misma
+      // clave) sale sin comparar: si no es lo que enseña el carrito, no se va al banco (totalCambiado).
       const cobra = Number(data.total)
       if(!Number.isFinite(cobra)){ setRedsysMsg('fallo'); setOrdering(false); return }
-      if(Math.abs(cobra - total) >= 0.005){
-        setIdemKey(nuevaClave())
-        if(Array.isArray(data.lineas)){
-          ponPrecios(data.lineas)
-          if(discountInfo && !(Number(data.descuento) > 0)){ setDiscountInfo(null); setDiscountMsg('El cupón ya no vale para este pedido.') }
-          setRedsysMsg('El precio ha cambiado: el total de tu pedido es ahora de '+cobra.toFixed(2)+' €. Revísalo y vuelve a pulsar para pagar.')
-        } else setRedsysMsg('Tu carrito ha cambiado desde el último intento. Revísalo y vuelve a pulsar para pagar.')
-        setOrdering(false); return
-      }
+      if(Math.abs(cobra - total) >= 0.005){ setRedsysMsg(totalCambiado(data, 'para pagar')); setOrdering(false); return }
       // Redirección al TPV de Redsys: auto-submit de un formulario POST con los 3 campos firmados.
       const f = document.createElement('form')
       f.method='POST'; f.action=data.redsys.url

@@ -89,8 +89,14 @@ export async function POST(req){
       customer: { ...(body.customer && typeof body.customer === 'object' ? body.customer : {}), email: dist.email },
       distributorDiscountPct: dist.pct,
       distributorLevelId: dist.levelId,
+      // El total que enseña el carrito (total_visto) tiene que ser el que cobra la caja: si no, 409 y no se escribe nada.
+      guardaTotal: true,
     })
-    if(!res.ok) return NextResponse.json({ ok:false, error: res.error }, { status: res.status || 400 })
+    if(!res.ok){
+      // Con el 409 de la guarda, lo que cobraría la caja, para que el carrito se ponga a ello (como con la tarjeta).
+      const caja = res.error === 'total_cambiado' ? { total: res.total, descuento: res.descuento, lineas: res.lineas } : {}
+      return NextResponse.json({ ok:false, error: res.error, ...caja }, { status: res.status || 400 })
+    }
     return NextResponse.json({ ok:true, order_number: res.order_number, total: res.total })
   }catch(e){
     // El detalle, solo en el registro: a quien llama, un error genérico.

@@ -257,7 +257,7 @@ export async function checkStock(db, lines){
 // Persiste el pedido (orders + order_lines), descuenta stock atómicamente,
 // actualiza cupón/CRM y dispara notificaciones. Devuelve { ok, order_number, total }
 // o { ok:false, error, status }.
-// opts: { status='pending', payment_method, paypal_capture_id, channel, customer, avisosAlPagar }
+// opts: { status='pending', payment_method, paypal_capture_id, channel, customer, avisosAlPagar, guardaTotal }
 export async function persistOrder(db, body, opts = {}){
   // Idempotencia: si el cliente reenvía el mismo checkout (red móvil, doble
   // clic), la clave única evita un segundo pedido. Respaldada por índice
@@ -274,6 +274,17 @@ export async function persistOrder(db, body, opts = {}){
   if(!quote.ok) return quote
 
   const { lines, couponRow, discountPct, totals } = quote
+  // El precio de cada línea, como lo cobra la caja: va en la respuesta, para que el carrito se ponga a él si no coincide.
+  const lineas = lines.map(l => ({ product_id: l.product_id, variant_id: l.variant_id, unit_price: l.unit_price }))
+  // La guarda del total (opts.guardaTotal, la piden las rutas del carrito). body.total_visto es el total que enseña el carrito, con el
+  // envío y el cupón. Si falta, si no es un número o si la caja cobraría otro (con medio céntimo de margen, como la guarda de la tarjeta
+  // en el carrito), no se escribe nada: 409 con el total, el descuento y las líneas de la caja. La repetición de un pedido ya hecho (su
+  // misma clave) ha salido antes, sin comparar.
+  if(opts.guardaTotal){
+    const visto = body.total_visto
+    if(typeof visto !== 'number' || !Number.isFinite(visto) || Math.abs(visto - totals.totalGross) >= 0.005)
+      return { ok:false, error:'total_cambiado', status:409, total: totals.totalGross, descuento: totals.discountAmt, lineas }
+  }
   const customer = opts.customer || body.customer || {}
   const status = opts.status || 'pending'
   const payment_method = opts.payment_method || body.payment_method || 'card'
@@ -389,8 +400,7 @@ export async function persistOrder(db, body, opts = {}){
   if(!opts.avisosAlPagar) await avisos(db, orderObj, linesForNotif, orderId, opts.esperaAvisosMs ?? 6000)
 
   // lineas: el precio de cada línea, para que el carrito se ponga al de la caja si no coinciden (la guarda de /api/redsys/create).
-  return { ok:true, order_number, total: totals.totalGross, descuento: totals.discountAmt,
-    lineas: lines.map(l => ({ product_id: l.product_id, variant_id: l.variant_id, unit_price: l.unit_price })) }
+  return { ok:true, order_number, total: totals.totalGross, descuento: totals.discountAmt, lineas }
 }
 
 // ── AVISOS DE UN PEDIDO QUE SE ACABA DE PAGAR (tarjeta y Bizum) ──────
