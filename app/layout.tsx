@@ -6,6 +6,8 @@ import { CartProvider } from '@/lib/cart'
 import { AuthProvider } from '@/lib/auth'
 import PWAInstallBanner from '@/components/PWAInstallBanner'
 import { CookieConsentManager } from '@/components/CookieConsentManager'
+import { jsonLdSeguro } from '@/lib/jsonLd'
+import { SITE_URL } from '@/lib/site'
 
 const heebo = Heebo({ subsets: ['latin'], variable: '--font-heebo' })
 
@@ -34,8 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             UNA vez para servir la versión nueva sin recargar a mano. Guarda __bmR evita bucle. */}
         <script dangerouslySetInnerHTML={{__html: "if('serviceWorker' in navigator){window.addEventListener('load',function(){var wc=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('/sw.js').catch(function(e){console.log('SW error:',e)});navigator.serviceWorker.addEventListener('controllerchange',function(){if(wc&&!window.__bmR){window.__bmR=1;window.location.reload()}})})}"}} />
         {/* Datos estructurados (SEO): negocio + buscador del sitio */}
-        <script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify({"@context":"https://schema.org","@type":"Store","name":"BuyMuscle","image":"https://tienda.buymuscle.es/icon?size=180","url":"https://tienda.buymuscle.es","telephone":"+34828048310","email":"tienda@buymuscle.es","priceRange":"€€","address":{"@type":"PostalAddress","streetAddress":"Alcalde Manuel Amador Rodríguez 23","addressLocality":"Telde","addressRegion":"Las Palmas","postalCode":"35200","addressCountry":"ES"}})}} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify({"@context":"https://schema.org","@type":"WebSite","name":"BuyMuscle","url":"https://tienda.buymuscle.es","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://tienda.buymuscle.es/tienda?q={search_term_string}"},"query-input":"required name=search_term_string"}})}} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{__html: jsonLdSeguro({"@context":"https://schema.org","@type":"Store","name":"BuyMuscle","image":SITE_URL+"/icon?size=180","url":SITE_URL,"telephone":"+34828048310","email":"tienda@buymuscle.es","priceRange":"€€","address":{"@type":"PostalAddress","streetAddress":"Alcalde Manuel Amador Rodríguez 23","addressLocality":"Telde","addressRegion":"Las Palmas","postalCode":"35200","addressCountry":"ES"}})}} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{__html: jsonLdSeguro({"@context":"https://schema.org","@type":"WebSite","name":"BuyMuscle","url":SITE_URL,"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":SITE_URL+"/tienda?q={search_term_string}"},"query-input":"required name=search_term_string"}})}} />
         <AuthProvider>
           <CartProvider>
             <StoreWrapper>{children}</StoreWrapper>

@@ -13,7 +13,7 @@ import ProductCard from '@/components/ProductCard'
 import ImageGallery from '@/components/ImageGallery'
 import ProductoGrid from '@/components/ProductoGrid'
 import FormatPills from '@/components/FormatPills'
-import Script from 'next/script'
+import { jsonLdSeguro } from '@/lib/jsonLd'
 import { SITE_URL } from '@/lib/site'
 import { precioDeVenta } from '@/lib/precio'
 import { metaDescripcion, textoPlano, cortar } from '@/lib/fichaTexto'
@@ -117,14 +117,14 @@ export default async function ProductoPage({ params }) {
   }
   const jsonLd = {
     '@context':'https://schema.org','@type':'Product',
-    name:product.name, description:cortar(textoPlano(desc),300)||product.name, image:images[0]||'',
-    brand:{'@type':'Brand',name:product.brand||'BuyMuscle'},
-    offers:{'@type':'Offer',url:SITE_URL+'/producto/'+params.id,priceCurrency:'EUR',price:displayPrice.toFixed(2),availability:disponible&&product.stock>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',seller:{'@type':'Organization',name:'BuyMuscle'}},
+    name:product.name, description:cortar(textoPlano(desc),300)||product.name, ...(images[0]?{image:images[0]}:{}), sku:String(product.id),
+    ...(product.brand?{brand:{'@type':'Brand',name:product.brand}}:{}),
+    offers:{'@type':'Offer',url:SITE_URL+'/producto/'+params.id,priceCurrency:'EUR',price:displayPrice.toFixed(2),availability:disponible&&product.stock>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',itemCondition:'https://schema.org/NewCondition',seller:{'@type':'Organization',name:'BuyMuscle'}},
     ...(avgRating&&reviews.length>=1?{aggregateRating:{'@type':'AggregateRating',ratingValue:avgRating,reviewCount:reviews.length}}:{})
   }
   return (
     <div style={{background:'#f8f8f8',minHeight:'60vh'}}>
-      <Script id="product-jsonld" type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd)}}/>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{__html:jsonLdSeguro(jsonLd)}}/>
       <div style={{background:'white',borderBottom:'1px solid #e8e8e8',padding:'10px 20px'}}>
         <div style={{maxWidth:1200,margin:'0 auto',fontSize:12,color:'#999',display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
           <a href="/" style={{color:'#999',textDecoration:'none'}}>Inicio</a><span>&rsaquo;</span>
