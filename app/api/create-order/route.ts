@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { adminDb, persistOrder } from '@/lib/orderCore'
+import { normEmail } from '@/lib/misPedidosOtp'
 
 export const dynamic = 'force-dynamic'
 // Espera a los avisos (correo, WhatsApp, factura) hasta 6 s antes de contestar: margen para no cortarlos a medias.
@@ -11,7 +12,8 @@ export const maxDuration = 20
 // la cabecera Authorization. El % NUNCA se acepta del cliente: se valida el token
 // contra Supabase Auth, se obtiene el usuario y se lee su grupo con service role
 // (bypassa RLS). Falla cerrada: sin token, con uno que no vale o sin una fila de distribuidor activa (active === true; un nulo no pasa), no.
-// Devuelve { ok:true, email, pct, levelId } o { ok:false, status, error }. El correo, el de la cuenta (getUser), nunca el del cuerpo.
+// Devuelve { ok:true, email, pct, levelId } o { ok:false, status, error }. El correo, el de la cuenta (getUser), nunca el del cuerpo;
+// y normalizado como lo guarda persistOrder (normEmail), para que el tope y la repetición encuentren sus pedidos aunque lleve mayúsculas.
 async function distribuidorConSesion(db, req){
   const authz = req.headers.get('authorization') || ''
   const token = authz.startsWith('Bearer ') ? authz.slice(7).trim() : ''
@@ -28,7 +30,7 @@ async function distribuidorConSesion(db, req){
       .select('level_id,active,distributor_levels(discount_pct)').eq('user_id', user.id).maybeSingle()
     if(error) throw error
     if(!data || data.active !== true) return { ok:false, status:403, error:'solo_distribuidores' }
-    return { ok:true, email: user.email, pct: Number(data.distributor_levels?.discount_pct) || 0, levelId: data.level_id ?? null }
+    return { ok:true, email: normEmail(user.email), pct: Number(data.distributor_levels?.discount_pct) || 0, levelId: data.level_id ?? null }
   }catch(e){ console.error('create-order sesión:', e); return { ok:false, status:401, error:'sin_sesion' } }
 }
 
