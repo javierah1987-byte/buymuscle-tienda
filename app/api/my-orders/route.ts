@@ -32,9 +32,10 @@ export async function GET() {
 
     if (!session?.email) return NextResponse.json({ ok: false, error: 'no_verificado' }, { status: 401 })
 
-    // Solo los pedidos del email verificado. Campos acotados + líneas.
+    // Solo los pedidos del email verificado. Campos acotados + líneas. Sin tracking_number: orders no tiene esa columna, y pedirla hacía
+    // fallar la consulta, que aquí acababa en una lista vacía.
     const { data: orders } = await db.from('orders')
-      .select('id, order_number, created_at, status, total, payment_method, tracking_number, holded_invoice_id, order_lines(product_name, quantity, unit_price, line_total)')
+      .select('id, order_number, created_at, status, total, payment_method, holded_invoice_id, order_lines(product_name, quantity, unit_price, line_total)')
       .eq('customer_email', session.email)
       .order('created_at', { ascending: false })
       .limit(50)

@@ -27,8 +27,9 @@ export async function POST(req: Request) {
 
   const db = svc()
 
+  // Sin tracking_number: la tabla orders no tiene columna de seguimiento, y pedirla hacía fallar esta consulta (500 sin cambiar nada).
   const { data: order, error: oe } = await db.from('orders')
-    .select('id,status,stock_applied,customer_email,customer_name,order_number,tracking_number,total').eq('id', id).maybeSingle()
+    .select('id,status,stock_applied,customer_email,customer_name,order_number,total').eq('id', id).maybeSingle()
   if (oe) return NextResponse.json({ ok: false, error: oe.message }, { status: 500 })
   if (!order) return NextResponse.json({ ok: false, error: 'pedido_no_encontrado' }, { status: 404 })
 
