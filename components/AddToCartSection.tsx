@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCart } from '@/lib/cart'
 import { useAuth } from '@/lib/auth'
 import { SITE_URL } from '@/lib/site'
-import { precioDeVenta } from '@/lib/precio'
+import { precioUnidad } from '@/lib/precio'
 
 type Variant = { id:number; value:string; hex?:string; variantId:number; stock:number; priceModifier:number; image?:string|null; images?:string[]|null }
 
@@ -28,20 +28,17 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
 
-  // PVP y base (sale_price solo si on_sale), con la misma regla que la caja (lib/precio.ts).
-  const { lista: listPrice, base: basePrice } = precioDeVenta(product)
+  // La variante que va al carrito y con la que cobra la caja: la elegida del primer tipo.
+  const selectedVariant = hasVariants && sortedTypes.length > 0 ? selected[sortedTypes[0]] : null
   // % de distribuidor EFECTIVO: override por producto > % de grupo (igual que el servidor en
   // orderCore) → el precio mostrado coincide con el cobrado. Sin override, el % de grupo.
   const effPct = isDistributor ? (overrides?.[product.id] ?? discountPct) : 0
-  const distPrice = effPct ? basePrice * (1 - effPct / 100) : basePrice
-  // OFERTA (weekly_offers): % sobre el PVP. Se muestra/cobra el MENOR (idéntico a quoteOrder):
-  // el cliente nunca paga más que lo anunciado, y los descuentos NO se apilan.
-  const offerPrice = offerPct ? listPrice * (1 - offerPct / 100) : Infinity
-  const discountedPrice = Math.round(Math.min(distPrice, offerPrice) * 100) / 100
+  // El precio, con la cuenta de la caja (precioUnidad, lib/precio.ts, la misma de quoteOrder): PVP y base con el modificador de esa
+  // variante (sale_price solo si on_sale), la oferta de la semana sobre el PVP sin apilarse, y el distribuidor sobre la base.
+  const { lista: listPrice, base: basePrice, unidad: discountedPrice } =
+    precioUnidad(product, { offerPct, modifier: Number(selectedVariant?.priceModifier) || 0, distPct: effPct })
   const showOffer = offerPct > 0 && !isDistributor && discountedPrice < basePrice
   const allTypesSelected = hasVariants ? sortedTypes.every(t => selected[t]) : true
-
-  const selectedVariant = hasVariants && sortedTypes.length > 0 ? selected[sortedTypes[0]] : null
   const variantLabel = sortedTypes.map(t => selected[t]?.value).filter(Boolean).join(' / ')
   const variantStock = selectedVariant ? selectedVariant.stock : product.stock
   // Inactivo = retirado de la venta: ni «En stock» ni botones, tenga el stock que tenga (la caja también lo

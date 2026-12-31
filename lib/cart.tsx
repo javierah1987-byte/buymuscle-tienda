@@ -32,6 +32,7 @@ type CartCtx = {
   updateQty: (id: number, variant: string, qty: number) => void
   clearCart: () => void
   clear: () => void
+  ponPrecios: (lineas: { product_id: number; variant_id?: number | null; unit_price: number }[]) => void
   count: number
   total: number
 }
@@ -96,6 +97,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCart = useCallback(() => setItems([]), [])
 
+  // Los precios que cobra la caja (las líneas que devuelve /api/redsys/create), sobre el carrito ya hecho: por producto y variante.
+  const ponPrecios = useCallback((lineas: { product_id: number; variant_id?: number | null; unit_price: number }[]) => {
+    setItems(prev => prev.map(i => {
+      const l = lineas.find(x => Number(x.product_id) === Number(i.id) && (Number(x.variant_id) || null) === (Number(i.variantId) || null))
+      return l ? { ...i, price: Number(l.unit_price) } : i
+    }))
+  }, [])
+
   const count = items.reduce((s, i) => s + i.qty, 0)
   const total = items.reduce((s, i) => s + i.price * i.qty, 0)
 
@@ -105,6 +114,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem, remove: removeItem,
       updateQty,
       clearCart, clear: clearCart,
+      ponPrecios,
       count, total
     }}>
       {children}

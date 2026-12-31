@@ -6,11 +6,11 @@ import { createClient } from '@supabase/supabase-js'
 import crypto from 'crypto'
 import { SITE_URL } from './site'
 import { activeOfferPctByProduct } from './weeklyOffers'
-import { precioDeVenta, round2 } from './precio'
+import { precioUnidad, round2, ENVIO_GRATIS_DESDE, ENVIO } from './precio'
 
 export const IGIC = 0.07           // Canarias: IGIC general 7%
-export const SHIP_FREE_FROM = 50
-export const SHIP_COST = 4.90
+export const SHIP_FREE_FROM = ENVIO_GRATIS_DESDE   // 50 €, de lib/precio.ts: el carrito usa los mismos
+export const SHIP_COST = ENVIO                    // 4,90 €
 
 // Canales VÁLIDOS de un pedido. No es una convención: es la restricción
 // `orders_channel_check` de la tabla, y un valor fuera de esta lista hace FALLAR el
@@ -160,12 +160,10 @@ export async function quoteOrder(db, { items = [], discount_code = '', distribut
     // queda el menor. Se COBRA el MENOR de los precios aplicables → el cliente nunca paga más que lo anunciado en ninguna
     // superficie, y los descuentos NO se apilan multiplicativos.
     const opct = offerMap.get(pid) || 0
-    const { base: retailBase, precio } = precioDeVenta(p, { offerPct: opct, modifier })
-    const candidates = [precio]
-    // Precio de DISTRIBUIDOR (override por producto > % de grupo), en SERVIDOR, sobre la base.
+    // Precio de DISTRIBUIDOR (override por producto > % de grupo), en SERVIDOR, sobre la base. La cuenta de la unidad, en
+    // precioUnidad (lib/precio.ts): la misma con la que la ficha enseña el precio y lo mete en el carrito, modificador incluido.
     const dpct = distOverride.has(pid) ? distOverride.get(pid) : distributorDiscountPct
-    if(dpct > 0) candidates.push(round2(retailBase * (1 - dpct/100)))
-    const unit = round2(Math.min(...candidates))
+    const unit = precioUnidad(p, { offerPct: opct, modifier, distPct: dpct }).unidad
     lines.push({
       product_id: pid,
       variant_id: vid,
@@ -389,7 +387,9 @@ export async function persistOrder(db, body, opts = {}){
     }).catch(console.error)
   }
 
-  return { ok:true, order_number, total: totals.totalGross }
+  // lineas: el precio de cada línea, para que el carrito se ponga al de la caja si no coinciden (la guarda de /api/redsys/create).
+  return { ok:true, order_number, total: totals.totalGross, descuento: totals.discountAmt,
+    lineas: lines.map(l => ({ product_id: l.product_id, variant_id: l.variant_id, unit_price: l.unit_price })) }
 }
 
 // ── AVISOS DE UN PEDIDO QUE SE ACABA DE PAGAR (tarjeta y Bizum) ──────

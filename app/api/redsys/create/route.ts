@@ -66,7 +66,8 @@ export async function POST(req){
     const paymethod = ({ card: 'C', bizum: 'z' })[body?.method] || ''
     const form = buildRedsysForm({ order: redsysOrder, amountEuros: res.total, channel, merchantData: res.order_number, paymethod })
 
-    return NextResponse.json({ ok:true, order_number: res.order_number, redsys: form })
+    // total y lineas: lo que va a cobrar el banco, para que el carrito no vaya al banco si no es lo que enseña.
+    return NextResponse.json({ ok:true, order_number: res.order_number, total: res.total, descuento: res.descuento, lineas: res.lineas, redsys: form })
   }catch(e){
     console.error('redsys/create error:', e)
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })

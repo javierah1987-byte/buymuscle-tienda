@@ -8,6 +8,7 @@ import PayPalButton from '@/components/PayPalButton'
 import { trackBeginCheckout } from '@/lib/analytics'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
+import { cuentaDelPedido, ENVIO_GRATIS_DESDE } from '@/lib/precio'
 
 const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -57,7 +58,7 @@ const PAY_METHODS = {
 }
 
 export default function CarritoPage() {
-  const { items, updateQty, remove, clear } = useCart()
+  const { items, updateQty, remove, clear, ponPrecios } = useCart()
   // Segmento de cliente. Distribuidores (B2B, canal online_distributor): los tres
   // métodos. Particulares (retail): solo Tarjeta + Bizum, sin transferencia.
   const { isDistributor } = useAuth()
@@ -129,10 +130,12 @@ export default function CarritoPage() {
   // Clave de idempotencia: una por carga de página. Si la red móvil reintenta
   // o el cliente pulsa dos veces, el servidor devuelve el MISMO pedido en vez
   // de crear un duplicado.
-  const [idemKey] = useState(() =>
-    (typeof crypto !== 'undefined' && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : Date.now().toString(36) + Math.random().toString(36).slice(2))
+  // Si la caja cobraría otro total (la guarda de doRedsys), la clave se cambia: el siguiente clic hace un pedido nuevo con el carrito de ese
+  // momento, no el de antes.
+  const nuevaClave = () => (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2)
+  const [idemKey, setIdemKey] = useState(nuevaClave)
 
   // Analítica: begin_checkout al entrar en el paso de datos
   useEffect(()=>{
@@ -213,18 +216,12 @@ export default function CarritoPage() {
     return true
   }
 
-  const subtotal = items.reduce((s,i)=>s+i.price*i.qty,0)
-  const shippingFree = subtotal >= 50
-  // Con el carrito vacío (por ejemplo, si se quita lo último que ya no se vende) no hay envío que cobrar ni que anunciar.
-  const shipping = (shippingFree || !items.length) ? 0 : 4.90
-  // Se recalcula en cliente por si el carrito cambia tras aplicar el cupón
-  // (misma aritmética que el servidor: % sobre subtotal o importe fijo capado).
-  const discountAmt = discountInfo
-    ? (discountInfo.type === 'percent'
-        ? subtotal * (Number(discountInfo.value) / 100)
-        : Math.min(Number(discountInfo.value), subtotal))
-    : 0
-  const total = subtotal - discountAmt + shipping
+  // La cuenta de la caja (cuentaDelPedido, lib/precio.ts, la aritmética de quoteOrder), recalculada por si el carrito cambia tras aplicar
+  // el cupón: cada línea y el cupón redondeados como allí, y el envío gratis sobre lo que queda TRAS el cupón. Con el carrito vacío (si se
+  // quita lo último que ya no se vende), ni envío que cobrar ni que anunciar.
+  const cuenta = cuentaDelPedido(items.map(i => ({ unidad: i.price, qty: i.qty })), discountInfo)
+  const { subtotal, descuento: discountAmt, envio: shipping, total } = cuenta
+  const shippingFree = items.length > 0 && shipping === 0
 
   // Validación informativa vía servidor (RLS impide leer discount_codes como
   // invitado). /api/create-order revalida el cupón de forma autoritativa.
@@ -324,6 +321,20 @@ export default function CarritoPage() {
         if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error==='sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
         else setRedsysMsg('fallo')
+        setOrdering(false); return
+      }
+      // El banco cobra lo que devuelve la caja. Si no es lo que enseña el carrito (un precio que ha cambiado, un carrito de antes),
+      // no se va al banco: el carrito se pone a los precios de la caja (y sin el cupón, si la caja ya no lo aplica), se dice el total
+      // nuevo y se cambia la clave, para que el siguiente clic haga el pedido con lo que se ve.
+      const cobra = Number(data.total)
+      if(!Number.isFinite(cobra)){ setRedsysMsg('fallo'); setOrdering(false); return }
+      if(Math.abs(cobra - total) >= 0.005){
+        setIdemKey(nuevaClave())
+        if(Array.isArray(data.lineas)){
+          ponPrecios(data.lineas)
+          if(discountInfo && !(Number(data.descuento) > 0)){ setDiscountInfo(null); setDiscountMsg('El cupón ya no vale para este pedido.') }
+          setRedsysMsg('El precio ha cambiado: el total de tu pedido es ahora de '+cobra.toFixed(2)+' €. Revísalo y vuelve a pulsar para pagar.')
+        } else setRedsysMsg('Tu carrito ha cambiado desde el último intento. Revísalo y vuelve a pulsar para pagar.')
         setOrdering(false); return
       }
       // Redirección al TPV de Redsys: auto-submit de un formulario POST con los 3 campos firmados.
@@ -480,7 +491,7 @@ export default function CarritoPage() {
               <div style={{display:'flex',justifyContent:'space-between',fontSize:13,color:shippingFree?'#22c55e':'#555'}}>
                 <span>Envio</span><span>{shippingFree?'🎉 GRATIS':shipping.toFixed(2)+' €'}</span>
               </div>
-              {!shippingFree&&items.length>0&&<div style={{fontSize:11,color:'#aaa',textAlign:'right'}}>Faltan {(50-subtotal).toFixed(2)} € para envio gratis</div>}
+              {!shippingFree&&items.length>0&&<div style={{fontSize:11,color:'#aaa',textAlign:'right'}}>Faltan {(ENVIO_GRATIS_DESDE-cuenta.trasCupon).toFixed(2)} € para envio gratis</div>}
             </div>
             <div style={{borderTop:'2px solid #111',paddingTop:12,marginTop:8,display:'flex',justifyContent:'space-between',fontSize:17,fontWeight:900,color:'#111'}}>
               <span>TOTAL</span><span style={{color:'#ff1e41'}}>{total.toFixed(2)} €</span>
