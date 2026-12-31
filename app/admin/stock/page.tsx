@@ -32,6 +32,8 @@ function ProductEditModal({ p, catList, onClose, onSaved }) {
       price_incl_tax: pv,
       cost_price: f.cost_price === '' ? null : Number(f.cost_price),
       sale_price: f.sale_price === '' ? null : Number(f.sale_price),
+      // on_sale va con sale_price, como en nuevo-producto: la caja solo cobra la oferta con on_sale (lib/precio.ts).
+      on_sale: f.sale_price !== '' && Number(f.sale_price) > 0,
       stock: Number(f.stock) || 0, active: !!f.active,
     }
     setSaving(true)
@@ -406,7 +408,10 @@ export default function AdminStock() {
       if (!(pv > 0)) { alert('El PVP debe ser un número mayor que 0.'); return }
       update.price_incl_tax = pv
     }
-    if (changes.sale_price !== undefined) update.sale_price = changes.sale_price===''?null:Number(changes.sale_price)
+    if (changes.sale_price !== undefined) {
+      update.sale_price = changes.sale_price===''?null:Number(changes.sale_price)
+      update.on_sale = update.sale_price > 0   // con sale_price, como nuevo-producto: la caja solo cobra la oferta con on_sale
+    }
     if (changes.cost_price !== undefined) update.cost_price = changes.cost_price===''?null:Number(changes.cost_price)
     if (changes.active !== undefined) update.active = changes.active
     if (changes.name !== undefined && String(changes.name).trim()) update.name = String(changes.name).trim()

@@ -15,6 +15,8 @@ import ProductoGrid from '@/components/ProductoGrid'
 import FormatPills from '@/components/FormatPills'
 import Script from 'next/script'
 import { SITE_URL } from '@/lib/site'
+import { precioDeVenta } from '@/lib/precio'
+import { metaDescripcion, textoPlano, cortar } from '@/lib/fichaTexto'
 
 const supabase = createClient(SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
 // ISR: la página se regenera cada 60 s. El stock mostrado puede tener hasta 1 min
@@ -40,11 +42,13 @@ const coverFirst = (cover, arr) => {
 const getFormatSiblings = async (product) => {
   if (!product.group_code) return []
   const { data } = await supabase.from('products')
-    .select('id,format_label,format_order,price_incl_tax,sale_price,stock')
+    .select('id,format_label,format_order,price_incl_tax,sale_price,on_sale,stock')
     .eq('group_code', product.group_code).eq('active', true)
     .order('format_order', { ascending: true })
-  const out = (data || []).filter(p => p.format_label)
-    .map(p => ({ id: p.id, label: p.format_label, price: Number(p.sale_price || p.price_incl_tax), stock: p.stock }))
+  const con = (data || []).filter(p => p.format_label)
+  // El precio de cada formato, con la regla de la caja (lib/precio.ts) y su oferta de la semana: el que se cobra.
+  const ofertas = con.length > 1 ? await activeOfferPctByProduct(supabase, con.map(p => p.id)) : new Map()
+  const out = con.map(p => ({ id: p.id, label: p.format_label, price: precioDeVenta(p, { offerPct: ofertas.get(p.id) || 0 }).precio, stock: p.stock }))
   // fail-closed: pills solo si la familia tiene ≥2 activos y uno es el producto actual
   return out.length > 1 && out.some(x => x.id === product.id) ? out : []
 }
@@ -57,10 +61,8 @@ const getProduct = cache(async (id) => {
 export async function generateMetadata({ params }): Promise<Metadata> {
   const p = await getProduct(params.id)
   if (!p) return { title: 'Producto | BuyMuscle' }
-  const price = p.sale_price ? Number(p.sale_price) : Number(p.price_incl_tax)
-  const desc = p.description 
-    ? p.description.slice(0, 155).replace(/<[^>]+>/g, '')
-    : p.name + ' — ' + (p.brand ? 'Marca ' + p.brand + '. ' : '') + 'Disponible en BuyMuscle Canarias. Envío 24-48h · IVA incluido · Precio: ' + price.toFixed(2) + '€.'
+  // Sin precio ni impuestos (el precio va en el JSON-LD); un inactivo, siempre «ahora no está disponible» (lib/fichaTexto.ts).
+  const desc = metaDescripcion(p)
   return {
     title: p.name,
     alternates: { canonical: SITE_URL + '/producto/' + params.id },
@@ -94,14 +96,11 @@ export default async function ProductoPage({ params }) {
   // (AddToCartSection mira product.active con el mismo criterio; la caja también lo rechaza).
   const disponible = product.active !== false
   const catName = product.categories?.name || ''
-  const price = Number(product.price_incl_tax)
-  const salePrice = product.sale_price ? Number(product.sale_price) : null
   // OFERTA activa (weekly_offers): % sobre el PVP, MISMA fuente que home/OfertaDia/email y
   // que el servidor cobra en quoteOrder → lo mostrado coincide con lo cobrado.
   const offerPct = (await activeOfferPctByProduct(supabase, [product.id])).get(product.id) || 0
-  const offerPrice = offerPct ? Math.round(price * (1 - offerPct/100) * 100) / 100 : null
-  // precio mostrado = el MENOR de {PVP, sale_price, oferta} (así nunca se muestra más que lo cobrado)
-  const displayPrice = Math.min(price, salePrice ?? Infinity, offerPrice ?? Infinity)
+  // Precio mostrado = el que cobra la caja, con su misma regla (lib/precio.ts): sale_price solo si on_sale, y la oferta sin apilar.
+  const { lista: price, precio: displayPrice } = precioDeVenta(product, { offerPct })
   const discount = displayPrice < price ? Math.round((1 - displayPrice/price)*100) : null
   const desc = product.description || ''
   const images = coverFirst(product.image_url, product.images) || []
@@ -118,7 +117,7 @@ export default async function ProductoPage({ params }) {
   }
   const jsonLd = {
     '@context':'https://schema.org','@type':'Product',
-    name:product.name, description:desc.slice(0,300)||product.name, image:images[0]||'',
+    name:product.name, description:cortar(textoPlano(desc),300)||product.name, image:images[0]||'',
     brand:{'@type':'Brand',name:product.brand||'BuyMuscle'},
     offers:{'@type':'Offer',url:SITE_URL+'/producto/'+params.id,priceCurrency:'EUR',price:displayPrice.toFixed(2),availability:disponible&&product.stock>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',seller:{'@type':'Organization',name:'BuyMuscle'}},
     ...(avgRating&&reviews.length>=1?{aggregateRating:{'@type':'AggregateRating',ratingValue:avgRating,reviewCount:reviews.length}}:{})
@@ -148,7 +147,7 @@ export default async function ProductoPage({ params }) {
             {!disponible && (
               <div style={{display:'flex',alignItems:'center',gap:6,padding:'8px 12px',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:4,marginBottom:8}}>
                 <span style={{fontSize:14}}>⛔</span>
-                <span style={{fontSize:12,color:'#991b1b',fontWeight:600}}>Este producto ya no está disponible</span>
+                <span style={{fontSize:12,color:'#991b1b',fontWeight:600}}>Ahora no está disponible</span>
               </div>
             )}
             {disponible && product.stock > 0 && (

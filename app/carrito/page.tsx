@@ -3,7 +3,7 @@
 import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useCart } from '@/lib/cart'
 import Link from 'next/link'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import PayPalButton from '@/components/PayPalButton'
 import { trackBeginCheckout } from '@/lib/analytics'
 import { supabase } from '@/lib/supabase'
@@ -77,6 +77,23 @@ export default function CarritoPage() {
   // freno de "solo transferencia"). Tarjeta y Bizum van por Redsys; transferencia por el flujo actual.
   const [payMethod, setPayMethod] = useState('card')
   const [redsysMsg, setRedsysMsg] = useState('')
+  // Reloj del formulario del banco (doRedsys): sus dos temporizadores y su escucha de la CSP, para pararlos desde cualquier sitio.
+  const relojPago = useRef(null)
+  const pararReloj = () => {
+    const r = relojPago.current; if(!r) return
+    clearTimeout(r.t10); clearTimeout(r.t30); document.removeEventListener('securitypolicyviolation', r.alBloquear)
+    relojPago.current = null
+  }
+  // Volver atrás desde el banco: si el navegador saca el carrito de su caché de páginas (pageshow con persisted), el reloj seguiría
+  // donde se quedó y diría que no se abrió, aunque sí se abrió. Se para, el botón vuelve y se quitan sus avisos.
+  useEffect(()=>{
+    const alVolver = (ev) => {
+      if(!ev.persisted) return
+      pararReloj(); setOrdering(false); setRedsysMsg(m => (m === 'tardando' || m === 'no_salio') ? '' : m)
+    }
+    window.addEventListener('pageshow', alVolver)
+    return () => { window.removeEventListener('pageshow', alVolver); pararReloj() }
+  },[]) // eslint-disable-line react-hooks/exhaustive-deps
   // Qué se le dice si el pago con tarjeta o Bizum no sale. Un particular no tiene transferencia ni PayPal: que lo intente otra
   // vez o nos escriba (el contacto que enseña la tienda). Al distribuidor se le sigue ofreciendo la transferencia. Se guarda la
   // clave y el texto sale al pintar, porque la sesión de distribuidor puede llegar después de marcar el KO al cargar.
@@ -87,6 +104,7 @@ export default function CarritoPage() {
     ko: 'El pago no se completó. '+otraVez,
     no_activo: 'Ahora mismo no podemos cobrar con tarjeta ni con Bizum. '+otraVez,
     fallo: 'No se pudo iniciar el pago. '+otraVez,
+    tardando: 'El banco está tardando en abrir la página de pago. Espera un momento.',
     no_salio: 'No se ha podido abrir la página de pago del banco. Recarga la página y vuelve a intentarlo. '+(isDistributor
       ? 'También puedes hacer el pedido por transferencia.'
       : 'Si sigue sin abrirse, escríbenos a tienda@buymuscle.es o llámanos al 828 048 310.'),
@@ -317,13 +335,16 @@ export default function CarritoPage() {
       addField('Ds_Signature', data.redsys.Ds_Signature)
       document.body.appendChild(f)
       // Si el formulario no sale (la CSP de una página cargada antes de una subida, una extensión…), el botón no se queda en
-      // «Redirigiendo…»: vuelve con un aviso al momento si la CSP lo bloquea, y si no, a los 10 s sin salir de aquí.
-      const noSalio = () => { clearTimeout(t); document.removeEventListener('securitypolicyviolation', alBloquear); setRedsysMsg('no_salio'); setOrdering(false) }
+      // «Redirigiendo…». Si la CSP lo bloquea, vuelve al momento con el aviso: ahí es seguro que no salió. Si no, un banco lento no
+      // es un fallo: a los 10 s se avisa de que tarda, y a los 30 s vuelve el botón con el aviso. Volver atrás lo para (pageshow).
+      pararReloj()
+      const noSalio = () => { pararReloj(); setRedsysMsg('no_salio'); setOrdering(false) }
       const alBloquear = (ev) => { if(ev.effectiveDirective === 'form-action' || ev.violatedDirective === 'form-action') noSalio() }
       document.addEventListener('securitypolicyviolation', alBloquear)
-      const t = setTimeout(noSalio, 10000)
+      relojPago.current = { alBloquear, t10: setTimeout(() => setRedsysMsg('tardando'), 10000), t30: setTimeout(noSalio, 30000) }
       f.submit()  // el carrito se conserva por si el pago sale KO; se vacía al confirmar el pedido pagado
     }catch(e){
+      pararReloj()
       setRedsysMsg('Error de conexión al iniciar el pago. Inténtalo de nuevo.')
       setOrdering(false)
     }

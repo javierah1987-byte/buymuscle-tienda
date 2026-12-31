@@ -16,7 +16,7 @@ async function getBrandData(slug) {
   // quedan cacheadas por ISR.
   const { data: products } = await supabase
     .from('products')
-    .select('id,name,price_incl_tax,sale_price,image_url,stock')
+    .select('id,name,price_incl_tax,sale_price,on_sale,image_url,stock')
     .eq('active', true)
     .ilike('brand', '%' + brand.name + '%')
     .order('name', { ascending: true })

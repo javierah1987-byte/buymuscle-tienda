@@ -1,14 +1,15 @@
 // @ts-nocheck
 'use client'
 import Link from 'next/link'
+import { precioDeVenta } from '@/lib/precio'
 
 // Tarjeta de producto de la página de marca.
 // Es el único trozo que necesita ser cliente (hover + onError de la imagen);
 // el resto de la página se renderiza en el servidor con ISR.
 export default function BrandProductCard({ p }) {
-  const price = Number(p.price_incl_tax || 0)
-  const sale = p.sale_price ? Number(p.sale_price) : null
-  const hasOffer = sale && sale < price
+  // Con la regla de la caja (lib/precio.ts): la oferta de sale_price solo si on_sale.
+  const { lista: price, precio: sale } = precioDeVenta({ ...p, price_incl_tax: p.price_incl_tax || 0 })
+  const hasOffer = sale < price
   return (
     <Link href={'/producto/' + p.id} style={{textDecoration:'none',color:'inherit',display:'block'}}>
       <div style={{background:'white',border:'1px solid #e8e8e8',transition:'all 0.2s'}}

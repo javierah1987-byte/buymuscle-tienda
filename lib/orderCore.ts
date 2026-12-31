@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 import crypto from 'crypto'
 import { SITE_URL } from './site'
 import { activeOfferPctByProduct } from './weeklyOffers'
+import { precioDeVenta, round2 } from './precio'
 
 export const IGIC = 0.07           // Canarias: IGIC general 7%
 export const SHIP_FREE_FROM = 50
@@ -27,7 +28,7 @@ export const CANALES = ['online_retail', 'online_distributor', 'tpv_retail', 'tp
 export function genId(prefix = 'BM'){
   return prefix + '-' + crypto.randomBytes(10).toString('hex').toUpperCase()
 }
-export function round2(n){ return Math.round((Number(n) + Number.EPSILON) * 100) / 100 }
+export { round2 }
 
 export function adminDb(){
   return createClient(
@@ -154,17 +155,14 @@ export async function quoteOrder(db, { items = [], discount_code = '', distribut
     if(vid && (!v || Number(v.product_id) !== pid || v.active !== true))
       return { ok:false, error:'variant_unavailable:'+pid+':'+vid, status:400 }
     const modifier = v ? Number(v.price_modifier || 0) : 0
-    // Precio de LISTA (PVP con IGIC) y precio retail BASE (respeta sale_price si on_sale),
-    // ambos con el modificador de la variante.
-    const listPrice  = round2(Number(p.price_incl_tax) + modifier)
-    const retailBase = round2((p.on_sale && p.sale_price ? Number(p.sale_price) : Number(p.price_incl_tax)) + modifier)
-    // Se COBRA el MENOR de los precios aplicables → el cliente nunca paga más que lo
-    // anunciado en ninguna superficie, y los descuentos NO se apilan multiplicativos.
-    const candidates = [retailBase]
-    // (1) OFERTA semana/día: % sobre el PVP, igual que muestran home/OfertaDia/email.
+    // Precio retail con la regla única de lib/precio.ts (la que usan también la ficha, la marca, el buscador y comparar): la BASE
+    // respeta sale_price solo si on_sale, y con la OFERTA de la semana/día (% sobre el PVP, igual que home/OfertaDia/email) se
+    // queda el menor. Se COBRA el MENOR de los precios aplicables → el cliente nunca paga más que lo anunciado en ninguna
+    // superficie, y los descuentos NO se apilan multiplicativos.
     const opct = offerMap.get(pid) || 0
-    if(opct > 0) candidates.push(round2(listPrice * (1 - opct/100)))
-    // (2) Precio de DISTRIBUIDOR (override por producto > % de grupo), en SERVIDOR.
+    const { base: retailBase, precio } = precioDeVenta(p, { offerPct: opct, modifier })
+    const candidates = [precio]
+    // Precio de DISTRIBUIDOR (override por producto > % de grupo), en SERVIDOR, sobre la base.
     const dpct = distOverride.has(pid) ? distOverride.get(pid) : distributorDiscountPct
     if(dpct > 0) candidates.push(round2(retailBase * (1 - dpct/100)))
     const unit = round2(Math.min(...candidates))
@@ -256,7 +254,7 @@ export async function checkStock(db, lines){
 // Persiste el pedido (orders + order_lines), descuenta stock atómicamente,
 // actualiza cupón/CRM y dispara notificaciones. Devuelve { ok, order_number, total }
 // o { ok:false, error, status }.
-// opts: { status='pending', payment_method, paypal_capture_id, channel, customer }
+// opts: { status='pending', payment_method, paypal_capture_id, channel, customer, avisosAlPagar }
 export async function persistOrder(db, body, opts = {}){
   // Idempotencia: si el cliente reenvía el mismo checkout (red móvil, doble
   // clic), la clave única evita un segundo pedido. Respaldada por índice
@@ -381,11 +379,34 @@ export async function persistOrder(db, body, opts = {}){
 
   const orderObj = { ...orderRow }
   const linesForNotif = lines
-  sendEmail(orderObj, linesForNotif)
-  notifyWhatsApp(orderObj)
-  createHoldedInvoice(orderObj, linesForNotif).then(hid => {
-    if(hid) db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
-  }).catch(console.error)
+  // Tarjeta y Bizum (Redsys, avisosAlPagar) nacen «pending» y aún no se han cobrado: ni correo, ni WhatsApp, ni factura al crearlos.
+  // Van con la notificación de Redsys, una sola vez, al pasar a «paid» (avisosDePagado). Transferencia, efectivo y PayPal, como siempre.
+  if(!opts.avisosAlPagar){
+    sendEmail(orderObj, linesForNotif)
+    notifyWhatsApp(orderObj)
+    createHoldedInvoice(orderObj, linesForNotif).then(hid => {
+      if(hid) db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
+    }).catch(console.error)
+  }
 
   return { ok:true, order_number, total: totals.totalGross }
+}
+
+// ── AVISOS DE UN PEDIDO QUE SE ACABA DE PAGAR (tarjeta y Bizum) ──────
+// Los llama la notificación de Redsys solo cuando gana el paso de «pending» a «paid», así que salen una vez aunque Redsys repita la
+// notificación: el correo de «Pedido confirmado», el WhatsApp y la factura de Holded (que sigue sin facturar fuera de producción).
+// Cada uno por su lado: si uno falla o tarda, los demás siguen; y no se espera más de esperaMs, para contestar a Redsys a tiempo.
+export async function avisosDePagado(db, orderId, esperaMs = 8000){
+  const { data: order } = await db.from('orders').select('*').eq('id', orderId).single()
+  if(!order) return 'sin_pedido'
+  const { data: ol } = await db.from('order_lines').select('product_name,quantity,unit_price').eq('order_id', orderId).order('id')
+  const lines = (ol || []).map(l => ({ product_name: l.product_name, qty: l.quantity, unit_price: l.unit_price }))
+  const factura = createHoldedInvoice(order, lines).then(async hid => {
+    if(hid) await db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
+    return hid
+  })
+  let reloj
+  const tope = new Promise(r => { reloj = setTimeout(() => r('tope'), esperaMs) })
+  try { return await Promise.race([Promise.allSettled([sendEmail(order, lines), notifyWhatsApp(order), factura]), tope]) }
+  finally { clearTimeout(reloj) }
 }

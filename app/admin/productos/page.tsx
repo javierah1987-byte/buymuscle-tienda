@@ -79,6 +79,8 @@ export default function AdminProductos(){
           brand:editing.brand,
           price_incl_tax:Number(editing.price_incl_tax),
           sale_price:editing.sale_price?Number(editing.sale_price):null,
+          // on_sale va con sale_price, como en nuevo-producto: la caja solo cobra la oferta con on_sale (lib/precio.ts).
+          on_sale:Number(editing.sale_price)>0,
           cost_price:editing.cost_price!==''&&editing.cost_price!=null?Number(editing.cost_price):null,
           stock:editing.stock,
           active:editing.active,

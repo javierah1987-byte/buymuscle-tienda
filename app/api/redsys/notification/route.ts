@@ -1,13 +1,15 @@
 // @ts-nocheck
 import { NextResponse } from 'next/server'
-import { adminDb } from '@/lib/orderCore'
+import { adminDb, avisosDePagado } from '@/lib/orderCore'
 import { redsysConfigured, verifyRedsysNotification } from '@/lib/redsys'
 
 export const dynamic = 'force-dynamic'
+// Al pagarse espera a los avisos (correo, WhatsApp, factura) hasta 8 s: margen para no cortarlos a medias.
+export const maxDuration = 20
 
 // POST /api/redsys/notification — notificación server-to-server de Redsys tras el
-// pago. Verifica la FIRMA (si no cuadra → 403) y, si el pago está autorizado,
-// marca el pedido 'paid' y descuenta el stock UNA sola vez. Idempotente: Redsys
+// pago. Verifica la FIRMA (si no cuadra → 403) y, si el pago está autorizado, marca el
+// pedido 'paid', descuenta el stock y manda los avisos UNA sola vez. Idempotente: Redsys
 // puede reenviar la misma notificación. El nº de pedido interno llega en
 // MerchantData (lo pusimos al crear). INACTIVO hasta configurar REDSYS_*.
 export async function POST(req){
@@ -40,20 +42,29 @@ export async function POST(req){
     // pueda reintentar. Respondemos 200 igualmente (Redsys sólo espera un 200).
     if(!v.paid) return new NextResponse('OK', { status:200 })
 
-    // Pago autorizado. Idempotente: sólo aplicamos si aún no estaba pagado/aplicado.
-    if(order.status !== 'paid' || !order.stock_applied){
-      const update = { status:'paid' }
-      if(!order.stock_applied){
+    // Pago autorizado. Redsys puede repetir la notificación, y dos pueden llegar a la vez: cada paso se reclama con un update
+    // condicional y lo hace solo quien lo gana. El paso de «pending» a «paid» lleva el correo de «Pedido confirmado», el WhatsApp y la
+    // factura (avisosDePagado), una sola vez; un fallo o una espera de esos avisos no cambia el «paid» ni la respuesta a Redsys.
+    let pagado = false
+    if(order.status === 'pending'){
+      const { data: gana } = await db.from('orders').update({ status:'paid' }).eq('id', order.id).eq('status', 'pending').select('id')
+      pagado = (gana || []).length === 1
+    } else if(order.status !== 'paid') console.error('redsys/notification: pago autorizado de un pedido en estado', order.status, orderNumber)
+    // El stock, también una sola vez: se reclama stock_applied antes de descontar y se suelta si falla. Si faltara stock, el pedido
+    // queda 'paid' con stock_applied=false: el admin lo ve pendiente de aplicar y lo concilia (una repetición lo vuelve a intentar).
+    if((pagado || order.status === 'paid') && !order.stock_applied){
+      const { data: toma } = await db.from('orders').update({ stock_applied:true }).eq('id', order.id).not('stock_applied', 'is', true).select('id')
+      if((toma || []).length === 1){
         const { data: lines } = await db.from('order_lines')
           .select('product_id,variant_id,quantity').eq('order_id', order.id)
         const { error: stockErr } = await db.rpc('process_order_stock', {
           p_lines: (lines||[]).map(l => ({ product_id:l.product_id, variant_id:l.variant_id, qty:l.quantity })),
         })
-        // Si faltara stock, marcamos 'paid' igualmente (el cobro ya entró) pero
-        // dejamos stock_applied=false: el admin lo ve pendiente de aplicar y lo concilia.
-        if(!stockErr) update.stock_applied = true
+        if(stockErr) await db.from('orders').update({ stock_applied:false }).eq('id', order.id)
       }
-      await db.from('orders').update(update).eq('id', order.id)
+    }
+    if(pagado){
+      try { await avisosDePagado(db, order.id) } catch(e){ console.error('redsys/notification avisos:', e) }
     }
 
     return new NextResponse('OK', { status:200 })

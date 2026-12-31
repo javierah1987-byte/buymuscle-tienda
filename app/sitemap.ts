@@ -29,13 +29,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: BASE + '/faq', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.5 },
   ]
 
-  // Productos activos
-  const { data: products } = await db.from('products')
-    .select('id, updated_at')
-    .eq('active', true)
-    .gt('stock', 0)
-    .order('id', { ascending: false })
-    .limit(500)
+  // Productos activos, también sin stock (siguen a la venta: es el mismo producto cuando vuelva a entrar), y todos: sin tope de
+  // 500. De 1000 en 1000, que es lo que devuelve la API de una vez. Los inactivos siguen fuera.
+  const products = []
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await db.from('products').select('id, updated_at').eq('active', true)
+      .order('id', { ascending: false }).range(desde, desde + 999)
+    if (error) break   // como antes: un error de la base no tumba el sitemap (sale con lo que haya)
+    products.push(...(data || []))
+    if (!data || data.length < 1000) break
+  }
 
   const productPages = (products || []).map(p => ({
     url: `${BASE}/producto/${p.id}`,

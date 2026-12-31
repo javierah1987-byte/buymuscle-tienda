@@ -49,6 +49,8 @@ export async function POST(req){
     const res = await persistOrder(db, body, {
       status: 'pending',
       payment_method: 'redsys',
+      // Aún no está cobrado: el correo, el WhatsApp y la factura van con la notificación, al pasar a «paid».
+      avisosAlPagar: true,
       channel: dist.channel,
       distributorDiscountPct: dist.pct,
       distributorLevelId: dist.levelId,

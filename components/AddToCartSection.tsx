@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCart } from '@/lib/cart'
 import { useAuth } from '@/lib/auth'
 import { SITE_URL } from '@/lib/site'
+import { precioDeVenta } from '@/lib/precio'
 
 type Variant = { id:number; value:string; hex?:string; variantId:number; stock:number; priceModifier:number; image?:string|null; images?:string[]|null }
 
@@ -27,8 +28,8 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
 
-  const listPrice = Number(product.price_incl_tax)
-  const basePrice = product.on_sale && product.sale_price ? Number(product.sale_price) : listPrice
+  // PVP y base (sale_price solo si on_sale), con la misma regla que la caja (lib/precio.ts).
+  const { lista: listPrice, base: basePrice } = precioDeVenta(product)
   // % de distribuidor EFECTIVO: override por producto > % de grupo (igual que el servidor en
   // orderCore) → el precio mostrado coincide con el cobrado. Sin override, el % de grupo.
   const effPct = isDistributor ? (overrides?.[product.id] ?? discountPct) : 0

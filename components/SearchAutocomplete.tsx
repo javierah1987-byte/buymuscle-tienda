@@ -4,6 +4,8 @@ import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { thumbUrl } from '@/lib/thumb'
+// El precio, con la regla de la caja (sale_price solo si on_sale): lib/precio.ts.
+import { precioDeVenta } from '@/lib/precio'
 
 const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -25,7 +27,7 @@ export default function SearchAutocomplete({ placeholder = 'Buscar...' }) {
       // Traemos coincidencias por substring (buena cobertura) y luego ordenamos
       // por relevancia para que primero salgan los nombres que EMPIEZAN por el termino.
       const r = await fetch(
-        S+'/rest/v1/products?name=ilike.*'+encodeURIComponent(term)+'*&active=eq.true&select=id,name,price_incl_tax,sale_price,image_url,brand&order=name.asc&limit=30',
+        S+'/rest/v1/products?name=ilike.*'+encodeURIComponent(term)+'*&active=eq.true&select=id,name,price_incl_tax,sale_price,on_sale,image_url,brand&order=name.asc&limit=30',
         { headers: { apikey: K, 'Authorization': 'Bearer '+K } }
       )
       const d = await r.json()
@@ -145,7 +147,7 @@ export default function SearchAutocomplete({ placeholder = 'Buscar...' }) {
                 <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{p.brand || ''}</div>
               </div>
               <div style={{ fontSize: 14, fontWeight: 800, color: '#ff1e41', flexShrink: 0 }}>
-                {p.sale_price ? Number(p.sale_price).toFixed(2) : Number(p.price_incl_tax).toFixed(2)} €
+                {precioDeVenta(p).precio.toFixed(2)} €
               </div>
             </div>
           ))}

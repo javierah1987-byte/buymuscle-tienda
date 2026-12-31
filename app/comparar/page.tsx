@@ -4,6 +4,8 @@ import{useEffect,useState}from 'react'
 import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import Link from 'next/link'
 import{useCart}from '@/lib/cart'
+// El precio y su tachado, con la regla de la caja (sale_price solo si on_sale): lib/precio.ts.
+import { precioDeVenta } from '@/lib/precio'
 const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
@@ -94,8 +96,8 @@ export default function Comparar(){
                   <td style={{padding:'12px 16px',fontWeight:700,fontSize:13,color:'#111',borderBottom:'1px solid #f0f0f0'}}>Precio</td>
                   {selected.map(p=>(
                     <td key={p.id} style={{padding:'12px 16px',textAlign:'center',borderBottom:'1px solid #f0f0f0'}}>
-                      <div style={{fontSize:18,fontWeight:900,color:'#ff1e41'}}>{Number((p.on_sale&&p.sale_price)?p.sale_price:p.price_incl_tax).toFixed(2)} €</div>
-                      {p.sale_price&&p.sale_price<p.price_incl_tax&&<div style={{fontSize:11,color:'#aaa',textDecoration:'line-through'}}>{Number(p.price_incl_tax).toFixed(2)} €</div>}
+                      <div style={{fontSize:18,fontWeight:900,color:'#ff1e41'}}>{precioDeVenta(p).precio.toFixed(2)} €</div>
+                      {precioDeVenta(p).precio<precioDeVenta(p).lista&&<div style={{fontSize:11,color:'#aaa',textDecoration:'line-through'}}>{precioDeVenta(p).lista.toFixed(2)} €</div>}
                     </td>
                   ))}
                   {Array.from({length:3-selected.length}).map((_,i)=><td key={'e'+i} style={{borderBottom:'1px solid #f0f0f0'}}/>)}
