@@ -9,7 +9,7 @@ import { SITE_URL } from '@/lib/site'
 type Variant = { id:number; value:string; hex?:string; variantId:number; stock:number; priceModifier:number; image?:string|null; images?:string[]|null }
 
 interface Props {
-  product: { id:number; name:string; price_incl_tax:number; sale_price?:number; on_sale?:boolean; stock:number; image_url:string|null }
+  product: { id:number; name:string; price_incl_tax:number; sale_price?:number; on_sale?:boolean; stock:number; image_url:string|null; active?:boolean }
   variantsByType: Record<string, Variant[]>
   sortedTypes: string[]
   hasVariants: boolean
@@ -43,7 +43,10 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
   const selectedVariant = hasVariants && sortedTypes.length > 0 ? selected[sortedTypes[0]] : null
   const variantLabel = sortedTypes.map(t => selected[t]?.value).filter(Boolean).join(' / ')
   const variantStock = selectedVariant ? selectedVariant.stock : product.stock
-  const inStock = variantStock > 0
+  // Inactivo = retirado de la venta: ni «En stock» ni botones, tenga el stock que tenga (la caja también lo
+  // rechaza: product_unavailable). Mismo criterio que el servidor: solo active === false.
+  const disponible = product.active !== false
+  const inStock = disponible && variantStock > 0
 
   // Ítem de carrito con formato/sabor/cantidad y precio (con dto. distribuidor si aplica).
   const buildCartItem = () => ({
@@ -57,7 +60,7 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
     qty,
   })
   const handleAdd = () => {
-    if (hasVariants && !allTypesSelected) return
+    if (!inStock || (hasVariants && !allTypesSelected)) return
     add(buildCartItem())
     setAdded(true)
     setTimeout(() => setAdded(false), 2000)
@@ -137,7 +140,9 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
             style={{ width:36, height:40, border:'none', background:'none', cursor:'pointer', fontSize:18, color:'#555' }}>+</button>
         </div>
         <div style={{ fontSize:11, color:'#888' }}>
-          {inStock
+          {!disponible
+            ? <span style={{ color:'#ef4444' }}>● No disponible</span>
+            : inStock
             ? <span style={{ color:'#22c55e' }}>● En stock ({variantStock} uds)</span>
             : <span style={{ color:'#ef4444' }}>● Sin stock</span>}
         </div>
@@ -155,7 +160,7 @@ export default function AddToCartSection({ product, variantsByType, sortedTypes,
         disabled={!inStock || (hasVariants && !allTypesSelected)}
         style={{ width:'100%', padding:'14px', border:'none', fontFamily:'var(--font-body)', fontSize:14, fontWeight:700, textTransform:'uppercase', letterSpacing:'0.05em', cursor: inStock && allTypesSelected ? 'pointer' : 'not-allowed',
           background: added ? '#22c55e' : inStock && allTypesSelected ? 'var(--red)' : '#ccc', color:'white', transition:'background 0.2s' }}>
-        {added ? '✓ Añadido al carrito' : !inStock ? 'Sin stock' : !allTypesSelected ? 'Selecciona opciones' : '🛒 AÑADIR AL CARRITO'}
+        {added ? '✓ Añadido al carrito' : !disponible ? 'No disponible' : !inStock ? 'Sin stock' : !allTypesSelected ? 'Selecciona opciones' : '🛒 AÑADIR AL CARRITO'}
       </button>
       {/* COMPRAR YA — checkout directo con este producto (respeta sabor/formato/cantidad) */}
       <button

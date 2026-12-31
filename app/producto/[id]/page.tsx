@@ -90,6 +90,9 @@ export default async function ProductoPage({ params }) {
     variantsByType[typeName].push({ id: v.attribute_values?.id, value: v.attribute_values?.value||'', hex: v.attribute_values?.hex_color, variantId: v.id, stock: v.stock, priceModifier: v.price_modifier||0, image: v.image_url||null, images: coverFirst(v.image_url, v.images) })
   }
   const hasVariants = Object.keys(variantsByType).length > 0
+  // Inactivo = retirado de la venta: la ficha se ve, pero no dice «En stock» ni deja comprarlo
+  // (AddToCartSection mira product.active con el mismo criterio; la caja también lo rechaza).
+  const disponible = product.active !== false
   const catName = product.categories?.name || ''
   const price = Number(product.price_incl_tax)
   const salePrice = product.sale_price ? Number(product.sale_price) : null
@@ -117,7 +120,7 @@ export default async function ProductoPage({ params }) {
     '@context':'https://schema.org','@type':'Product',
     name:product.name, description:desc.slice(0,300)||product.name, image:images[0]||'',
     brand:{'@type':'Brand',name:product.brand||'BuyMuscle'},
-    offers:{'@type':'Offer',url:SITE_URL+'/producto/'+params.id,priceCurrency:'EUR',price:displayPrice.toFixed(2),availability:product.stock>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',seller:{'@type':'Organization',name:'BuyMuscle'}},
+    offers:{'@type':'Offer',url:SITE_URL+'/producto/'+params.id,priceCurrency:'EUR',price:displayPrice.toFixed(2),availability:disponible&&product.stock>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',seller:{'@type':'Organization',name:'BuyMuscle'}},
     ...(avgRating&&reviews.length>=1?{aggregateRating:{'@type':'AggregateRating',ratingValue:avgRating,reviewCount:reviews.length}}:{})
   }
   return (
@@ -142,13 +145,19 @@ export default async function ProductoPage({ params }) {
             </div>
             {product.brand&&<div style={{fontSize:13,color:'#888',marginBottom:16}}>Marca: <strong style={{color:'#555'}}>{product.brand}</strong></div>}
             {discount&&<div style={{display:'inline-block',background:'#ff1e41',color:'white',fontSize:12,fontWeight:700,padding:'3px 8px',marginBottom:8}}>-{discount}%</div>}
-            {product.stock > 0 && (
+            {!disponible && (
+              <div style={{display:'flex',alignItems:'center',gap:6,padding:'8px 12px',background:'#fef2f2',border:'1px solid #fecaca',borderRadius:4,marginBottom:8}}>
+                <span style={{fontSize:14}}>⛔</span>
+                <span style={{fontSize:12,color:'#991b1b',fontWeight:600}}>Este producto ya no está disponible</span>
+              </div>
+            )}
+            {disponible && product.stock > 0 && (
               <div style={{display:'flex',alignItems:'center',gap:6,padding:'8px 12px',background:'#f0fff4',border:'1px solid #bbf7d0',borderRadius:4,marginBottom:8}}>
                 <span style={{fontSize:14}}>✅</span>
                 <span style={{fontSize:12,color:'#166534',fontWeight:600}}>En stock · Envío 24-48h a Canarias y Península</span>
               </div>
             )}
-            {product.stock>0&&product.stock<=10&&<div style={{background:'#fff3cd',border:'1px solid #ffc107',padding:'8px 14px',marginBottom:12,fontSize:13,fontWeight:700,color:'#856404'}}>
+            {disponible&&product.stock>0&&product.stock<=10&&<div style={{background:'#fff3cd',border:'1px solid #ffc107',padding:'8px 14px',marginBottom:12,fontSize:13,fontWeight:700,color:'#856404'}}>
               Solo quedan {product.stock} unidades!
             </div>}
             <AddToCartSection product={product} offerPct={offerPct} variantsByType={variantsByType} sortedTypes={typeOrder} hasVariants={hasVariants}

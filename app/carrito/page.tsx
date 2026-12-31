@@ -135,6 +135,42 @@ export default function CarritoPage() {
     else if(p.get('comprar')==='1'){ setPaso(2) }
   },[])
 
+  // Lo que ya no se vende (inactivo o borrado) sale del carrito guardado, con aviso de qué era. Se mira al
+  // abrir el carrito; si aun así llega a la caja, el servidor lo rechaza con «product_unavailable:<id>» y se
+  // hace lo mismo. Si la consulta falla, no se quita nada: la caja es la que manda.
+  const [aviso, setAviso] = useState('')
+  function quitarNoDisponibles(ids){
+    const fuera = items.filter(i => ids.includes(i.id))
+    if(!fuera.length) return false
+    fuera.forEach(i => remove(i.id, i.variant))
+    const nombres = [...new Set(fuera.map(i => '«'+i.name+'»'))]
+    setAviso(nombres.length === 1
+      ? nombres[0]+' ya no está disponible y lo hemos quitado del carrito.'
+      : nombres.join(', ')+' ya no están disponibles y los hemos quitado del carrito.')
+    return true
+  }
+  const idsCarrito = [...new Set(items.map(i => i.id))].sort((a,b) => a-b).join(',')
+  useEffect(()=>{
+    if(!idsCarrito) return
+    let vivo = true
+    fetch(S+'/rest/v1/products?select=id,active&id=in.('+idsCarrito+')',{headers:{apikey:K,'Authorization':'Bearer '+K}})
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if(!vivo || !Array.isArray(d)) return
+        const activos = new Set(d.filter(p => p.active !== false).map(p => p.id))
+        quitarNoDisponibles(idsCarrito.split(',').map(Number).filter(id => !activos.has(id)))
+      })
+      .catch(()=>{})
+    return ()=>{ vivo = false }
+  },[idsCarrito]) // eslint-disable-line react-hooks/exhaustive-deps
+  function cajaNoDisponible(error){
+    const m = /^product_unavailable:(\d+)$/.exec(String(error || ''))
+    if(!m) return false
+    if(!quitarNoDisponibles([Number(m[1])])) setAviso('Uno de los productos del carrito ya no está disponible. Revisa el carrito y vuelve a intentarlo.')
+    setPaso(1); window.scrollTo(0, 0)
+    return true
+  }
+
   const subtotal = items.reduce((s,i)=>s+i.price*i.qty,0)
   const shippingFree = subtotal >= 50
   const shipping = shippingFree ? 0 : 4.90
@@ -208,6 +244,7 @@ export default function CarritoPage() {
       })
       const data = await r.json()
       if(!r.ok || !data.ok){
+        if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error === 'sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
         else alert('No se pudo procesar el pedido. Inténtalo de nuevo o llámanos al 828 048 310.')
         setOrdering(false)
@@ -241,6 +278,7 @@ export default function CarritoPage() {
       }
       const data = await r.json().catch(()=>({}))
       if(!r.ok || !data.ok || !data.redsys){
+        if(cajaNoDisponible(data.error)){ setOrdering(false); return }
         if(data.error==='sin_stock') alert('Lo sentimos, uno de los productos se ha quedado sin stock.')
         else setRedsysMsg('No se pudo iniciar el pago con tarjeta. Inténtalo de nuevo o usa transferencia/PayPal.')
         setOrdering(false); return
@@ -288,6 +326,7 @@ export default function CarritoPage() {
   return(
     <div style={{maxWidth:1100,margin:'0 auto',padding:'24px 20px'}}>
       <h1 style={{fontSize:14,color:'#888',margin:'0 0 24px',fontWeight:400}}>Inicio › <strong style={{color:'#111'}}>Mi Carrito</strong></h1>
+      {aviso&&<div role="alert" style={{padding:'12px 16px',marginBottom:16,background:'#fef2f2',border:'1px solid #fecaca',borderRadius:6,color:'#991b1b',fontSize:13,fontWeight:600}}>⚠️ {aviso}</div>}
 
       {/* Pasos */}
       <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',marginBottom:24,border:'1px solid #e8e8e8',borderRadius:4,overflow:'hidden'}} className="checkout-steps">
