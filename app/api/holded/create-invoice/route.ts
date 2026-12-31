@@ -46,6 +46,19 @@ async function findOrCreateContact(email: string, name: string, phone?: string) 
   return res?.id || null
 }
 
+// La factura de Holded de un pedido, entre las del contacto (de dos días antes de hacerse el pedido a mañana): la que lleva su número
+// en las notas («Pedido …» de la web y el admin, «Venta TPV …» del TPV). { sabe: false } si Holded no da una lista.
+async function facturaDelPedido(contactId: string, order: any): Promise<{ sabe: boolean; id?: string | null }> {
+  const desde = Math.floor(new Date(order.created_at).getTime() / 1000) - 2 * 86400
+  const hasta = Math.floor(Date.now() / 1000) + 86400
+  const r = await holdedFetch(`/documents/invoice?contactid=${encodeURIComponent(contactId)}&starttmp=${desde}&endtmp=${hasta}`)
+  const lista = Array.isArray(r) ? r : Array.isArray(r?.items) ? r.items : null
+  if (!lista) return { sabe: false }
+  const num = String(order.order_number || '')
+  const f = num ? lista.find((d: any) => String(d?.notes || '').includes(num) || String(d?.desc || '').includes(num)) : null
+  return { sabe: true, id: f?.id || null }
+}
+
 export async function POST(req: Request) {
   try {
     const admin = await getAdminUser()
@@ -76,9 +89,10 @@ export async function POST(req: Request) {
     const { data: lines } = await supabase
       .from('order_lines').select('*').eq('order_id', orderId)
 
-    // Buscar o crear contacto en Holded
+    // Buscar o crear contacto en Holded. Una venta del TPV sin correo, con el contacto del TPV, el mismo con el que la factura el TPV
+    // (tpv-order): así se encuentra la que ya tenga.
     const contactId = await findOrCreateContact(
-      order.customer_email || 'cliente@buymuscle.es',
+      order.customer_email || (String(order.channel || '').startsWith('tpv') ? 'tpv@buymuscle.es' : 'cliente@buymuscle.es'),
       order.customer_name || 'Cliente',
       order.customer_phone
     )
@@ -101,6 +115,17 @@ export async function POST(req: Request) {
     // Serie B2C o B2B
     const isDistributor = order.channel === 'online_distributor' || order.channel === 'tpv_distributor'
     const series = isDistributor ? 'B2B' : 'B2C'
+
+    // ¿Ya hay en Holded una factura de este pedido? La caja y el TPV la piden al hacerse el pedido (o al pagarse), y su id puede no
+    // haberse guardado (una respuesta cortada, el tope de espera). Antes de crear otra se busca, entre las del contacto, la que lleva el
+    // número del pedido en las notas; si está, se guarda su id y no se crea nada. Si Holded no contesta con una lista, no se sabe: se
+    // para, para no facturar dos veces.
+    const ya = await facturaDelPedido(contactId, order)
+    if (!ya.sabe) return NextResponse.json({ error: 'no se ha podido comprobar en Holded si el pedido ya tiene factura; míralo en Holded antes de crearla' }, { status: 502 })
+    if (ya.id) {
+      await supabase.from('orders').update({ holded_invoice_id: ya.id, holded_series: series }).eq('id', orderId)
+      return NextResponse.json({ ok: true, invoiceId: ya.id, series, found: true })
+    }
 
     // Crear factura en Holded
     const invoice = await holdedFetch('/documents/invoice', 'POST', {

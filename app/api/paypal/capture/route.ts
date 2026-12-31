@@ -4,6 +4,8 @@ import { adminDb, quoteOrder, persistOrder, checkStock, round2 } from '@/lib/ord
 import { capturePaypalOrder, refundPaypalCapture, paypalConfigured } from '@/lib/paypal'
 
 export const dynamic = 'force-dynamic'
+// Espera a los avisos (correo, WhatsApp, factura) hasta 6 s antes de contestar: margen para no cortarlos a medias.
+export const maxDuration = 20
 
 // POST /api/paypal/capture  { paypalOrderId, customer, items, discount_code }
 // Captura el pago en PayPal, verifica que está COMPLETED y que el importe cobrado

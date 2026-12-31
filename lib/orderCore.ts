@@ -378,14 +378,10 @@ export async function persistOrder(db, body, opts = {}){
   const orderObj = { ...orderRow }
   const linesForNotif = lines
   // Tarjeta y Bizum (Redsys, avisosAlPagar) nacen «pending» y aún no se han cobrado: ni correo, ni WhatsApp, ni factura al crearlos.
-  // Van con la notificación de Redsys, una sola vez, al pasar a «paid» (avisosDePagado). Transferencia, efectivo y PayPal, como siempre.
-  if(!opts.avisosAlPagar){
-    sendEmail(orderObj, linesForNotif)
-    notifyWhatsApp(orderObj)
-    createHoldedInvoice(orderObj, linesForNotif).then(hid => {
-      if(hid) db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
-    }).catch(console.error)
-  }
+  // Van con la notificación de Redsys, una sola vez, al pasar a «paid» (avisosDePagado). Transferencia, efectivo y PayPal: aquí, y se
+  // esperan (como mucho esperaAvisosMs) para que la factura guarde su id antes de contestar: sin el await, Vercel puede parar la función
+  // al contestar, y el update de la factura (perezoso, como todo el constructor de supabase-js) no llegaba a ejecutarse.
+  if(!opts.avisosAlPagar) await avisos(db, orderObj, linesForNotif, orderId, opts.esperaAvisosMs ?? 6000)
 
   // lineas: el precio de cada línea, para que el carrito se ponga al de la caja si no coinciden (la guarda de /api/redsys/create).
   return { ok:true, order_number, total: totals.totalGross, descuento: totals.discountAmt,
@@ -401,12 +397,23 @@ export async function avisosDePagado(db, orderId, esperaMs = 8000){
   if(!order) return 'sin_pedido'
   const { data: ol } = await db.from('order_lines').select('product_name,quantity,unit_price').eq('order_id', orderId).order('id')
   const lines = (ol || []).map(l => ({ product_name: l.product_name, qty: l.quantity, unit_price: l.unit_price }))
+  return avisos(db, order, lines, orderId, esperaMs)
+}
+
+// Los avisos de un pedido: el correo, el WhatsApp y la factura de Holded, que guarda su id en el pedido. Cada uno por su lado (si uno
+// falla o tarda, los demás siguen), y sin esperar más de esperaMs. Devuelve lo de Promise.allSettled, o 'tope'.
+async function avisos(db, order, lines, orderId, esperaMs){
   const factura = createHoldedInvoice(order, lines).then(async hid => {
     if(hid) await db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
     return hid
   })
+  return conTope(Promise.allSettled([sendEmail(order, lines), notifyWhatsApp(order), factura]), esperaMs)
+}
+
+// Espera una promesa, pero no más de ms: lo que llegue antes, ella o 'tope'. La usan los avisos y el TPV.
+export async function conTope(promesa, ms){
   let reloj
-  const tope = new Promise(r => { reloj = setTimeout(() => r('tope'), esperaMs) })
-  try { return await Promise.race([Promise.allSettled([sendEmail(order, lines), notifyWhatsApp(order), factura]), tope]) }
+  const tope = new Promise(r => { reloj = setTimeout(() => r('tope'), ms) })
+  try { return await Promise.race([promesa, tope]) }
   finally { clearTimeout(reloj) }
 }

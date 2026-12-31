@@ -2,9 +2,12 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
+import { conTope } from '@/lib/orderCore'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
+// Espera a la factura de Holded hasta 8 s antes de contestar: margen para no cortarla a medias.
+export const maxDuration = 20
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -193,19 +196,23 @@ export async function POST(req){
       throw stockErr
     }
 
-    // 7. CRM: upsert cliente si dio email/NIF (best-effort)
+    // 7. CRM: upsert cliente si dio email/NIF (best-effort). En try/catch: el constructor de supabase-js no tiene .catch(), y un
+    // .catch() aquí lanzaba con la venta ya guardada (el TPV recibía un 500 y la factura no se pedía).
     if(customer.email && customer.email !== 'tpv@buymuscle.es'){
-      await db.from('customers').upsert({
-        email: customer.email,
-        name: customer.name || '',
-        last_order_date: new Date().toISOString(),
-      }, { onConflict: 'email' }).catch(()=>{})
+      try {
+        await db.from('customers').upsert({
+          email: customer.email,
+          name: customer.name || '',
+          last_order_date: new Date().toISOString(),
+        }, { onConflict: 'email' })
+      } catch {}
     }
 
-    // 8. Facturar en Holded con IGIC 7% (best-effort, no bloquea la respuesta)
-    createHoldedInvoice(orderRow, lines).then(hid => {
-      if(hid) db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
-    }).catch(console.error)
+    // 8. Facturar en Holded con IGIC 7% (best-effort: un fallo no cambia la venta). Se espera, como mucho 8 s, para que guarde su id
+    // antes de contestar: sin el await, el update (perezoso en supabase-js) no llegaba a ejecutarse.
+    await conTope(createHoldedInvoice(orderRow, lines).then(async hid => {
+      if(hid) await db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
+    }).catch(console.error), 8000)
 
     return NextResponse.json({
       ok:true,

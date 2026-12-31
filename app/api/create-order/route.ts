@@ -4,6 +4,8 @@ import { createClient } from '@supabase/supabase-js'
 import { adminDb, persistOrder } from '@/lib/orderCore'
 
 export const dynamic = 'force-dynamic'
+// Espera a los avisos (correo, WhatsApp, factura) hasta 6 s antes de contestar: margen para no cortarlos a medias.
+export const maxDuration = 20
 
 // Resuelve el descuento de distribuidor a partir del token de sesión Supabase
 // que el checkout adjunta en la cabecera Authorization. El % NUNCA se acepta del
