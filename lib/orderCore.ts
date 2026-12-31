@@ -150,7 +150,11 @@ export async function quoteOrder(db, { items = [], discount_code = '', distribut
     // (monodosis suelta, otras marcas…), aunque intente forzar el pedido por API.
     if(distributorLevelId && p.hide_from_distributors)
       return { ok:false, error:'no_disponible_distribuidor:'+pid, status:400 }
-    const qty = Math.max(1, parseInt(it.qty ?? it.quantity ?? 1))
+    // La cantidad, leída con Number como en la forma de create-order: un entero de 1 a 999, o 400 antes de escribir nada. Con parseInt,
+    // «999000e-3» pasaba la forma como 999 y aquí contaba 999000.
+    const qty = Number(it.qty ?? it.quantity ?? 1)
+    if(!Number.isInteger(qty) || qty < 1 || qty > 999)
+      return { ok:false, error:'forma:qty', status:400 }
     const vid = Number(it.variant_id) || null
     // La variante tiene que existir, ser de este producto y estar activa: si no, se rechaza antes de escribir nada (una de otro
     // producto cambiaría el precio con su price_modifier, y una inactiva ya no se vende). Activa = active true, lo mismo que piden la
