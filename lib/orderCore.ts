@@ -41,16 +41,29 @@ export function adminDb(){
 
 // ── EMAIL (Resend) ───────────────────────────────────────
 // Para el HTML del correo: lo que llega del cliente (el nombre, la dirección, la variante que va en el nombre de la línea) va escapado,
-// para que nadie meta etiquetas ni enlaces en un correo que sale de pedidos@buymuscle.es.
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
-// La forma social de ENDORFINATE, tal como consta hoy en el Registro Mercantil; la usan el bloque legal y el pie del correo del pedido.
+// para que nadie meta etiquetas ni enlaces en un correo que sale de pedidos@buymuscle.es. También lo usa el correo de «en camino».
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
+// La forma social de ENDORFINATE, tal como consta hoy en el Registro Mercantil; la usan el bloque legal y el pie del correo del pedido,
+// y el pie del correo de «en camino», el que sale cuando el admin pasa un pedido a «enviado»: los dos pies salen de correoPie.
 // No es el único sitio: las páginas del aviso legal (app/aviso-legal/page.tsx) y de la política de privacidad
 // (app/politica-privacidad/page.tsx) la llevan escrita en su texto. Si cambia, se cambia aquí y en esas dos páginas.
-const FORMA_SOCIAL = 'S.L.U.'
+export const FORMA_SOCIAL = 'S.L.U.'
 const eur = (n) => round2(n).toFixed(2) + ' €'
 // El plazo de entrega, por el código postal: 24-48 h en la provincia de Las Palmas (35); en la de Santa Cruz de Tenerife (38) y en
 // cualquier otro caso, 24-72 h, para no prometer nunca menos. El mismo valor va en la línea del plazo y en el bloque legal.
-const plazoDeEntrega = (cp) => String(cp ?? '').trim().startsWith('35') ? '24-48 h' : '24-72 h'
+export const plazoDeEntrega = (cp) => String(cp ?? '').trim().startsWith('35') ? '24-48 h' : '24-72 h'
+// Los trozos que comparten el correo del pedido (sendEmail) y el de «en camino», con el mismo HTML, para que los dos se vean iguales
+// y no se separen: la cabecera, el saludo, el plazo, la dirección, «Dudas» con el botón y su línea, y el pie.
+export const correoCabecera = () => '<div style="background:#ff1e41;padding:24px 32px;text-align:center"><h1 style="color:white;margin:0;font-size:28px;font-weight:900;font-style:italic">BUYMUSCLE</h1></div>'
+// El nombre de pila (la primera palabra, como en /pedido-confirmado), escapado y en negrita; sin nombre, solo «Hola».
+export function correoHola(order){
+  const nombre = String(order.customer_name ?? '').trim().split(/\s+/)[0]
+  return 'Hola' + (nombre ? ' <strong>'+esc(nombre)+'</strong>' : '')
+}
+export const correoPlazo = (plazo) => '<p style="margin:16px 0 0;font-size:13px;color:#666">Plazo de entrega: '+plazo+' laborables desde el pago.</p>'
+export const correoDireccion = (order) => '<div style="margin:24px 0;padding:16px;background:#f8f8f8"><p style="margin:0;font-size:13px;color:#666">📍 <strong>Dirección de entrega:</strong> '+esc(order.shipping_address||'')+', '+esc(order.shipping_city||'')+' '+esc(order.shipping_postal_code||'')+'</p></div>'
+export const correoDudasYBoton = () => '<p style="color:#666;font-size:13px">Dudas: <strong>+34 828 048 310</strong> o <a href="mailto:tienda@buymuscle.es" style="color:#ff1e41">tienda@buymuscle.es</a></p><a href="'+SITE_URL+'/mi-cuenta" style="display:inline-block;margin-top:16px;background:#ff1e41;color:white;padding:12px 24px;text-decoration:none;font-weight:700">Ver mis pedidos</a><p style="margin:8px 0 0;font-size:12px;color:#888">Entra con este correo: te mandamos un código y no necesitas contraseña.</p>'
+export const correoPie = () => '<div style="background:#111;padding:16px 32px;text-align:center"><p style="color:#666;font-size:12px;margin:0">BUYMUSCLE · ENDORFINATE, '+FORMA_SOCIAL+' · NIF B76251594 · Alcalde Manuel Amador Rodríguez 23, 35200 Telde (Las Palmas)</p></div>'
 // La información de la compra que debe llevar la confirmación, entre el botón y el pie. Al distribuidor, solo el vendedor y el total.
 function bloqueLegal(order, envio, plazo){
   const vinetas = [
@@ -91,10 +104,9 @@ async function sendEmail(order, lines){
   const intro = paid
     ? 'hemos recibido el pago. Gracias por tu compra: ahora preparamos tu pedido y te lo enviamos.'
     : 'hemos recibido tu pedido. Está <strong>pendiente de pago</strong>: en breve recibirás las instrucciones para completar la transferencia.'
-  // El nombre de pila (la primera palabra, como en /pedido-confirmado), escapado y en negrita; sin nombre, «Hola,».
-  const nombre = String(order.customer_name ?? '').trim().split(/\s+/)[0]
-  const saludo = 'Hola' + (nombre ? ' <strong>'+esc(nombre)+'</strong>' : '') + ', ' + intro
-  const html = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto"><div style="background:#ff1e41;padding:24px 32px;text-align:center"><h1 style="color:white;margin:0;font-size:28px;font-weight:900;font-style:italic">BUYMUSCLE</h1></div><div style="padding:32px"><h2>'+heading+'</h2><p>'+saludo+'</p><div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:18px;font-weight:700">Número: <span style="color:#ff1e41">'+esc(order.order_number)+'</span></p></div><table style="width:100%;border-collapse:collapse;margin:16px 0"><thead><tr style="background:#f0f0f0"><th style="padding:10px 12px;text-align:left">Producto</th><th style="padding:10px 12px;text-align:center">Cant.</th><th style="padding:10px 12px;text-align:right">Importe</th></tr></thead><tbody>'+rows+extra+'</tbody></table><div style="border-top:2px solid #ff1e41;padding-top:16px;text-align:right"><p style="margin:4px 0;font-size:18px;font-weight:700">Total: '+round2(order.total).toFixed(2)+' €</p><p style="margin:4px 0;color:#888;font-size:13px">IGIC incluido</p></div><p style="margin:16px 0 0;font-size:13px;color:#666">Plazo de entrega: '+plazo+' laborables desde el pago.</p><div style="margin:24px 0;padding:16px;background:#f8f8f8"><p style="margin:0;font-size:13px;color:#666">📍 <strong>Dirección de entrega:</strong> '+esc(order.shipping_address||'')+', '+esc(order.shipping_city||'')+' '+esc(order.shipping_postal_code||'')+'</p></div><p style="color:#666;font-size:13px">Dudas: <strong>+34 828 048 310</strong> o <a href="mailto:tienda@buymuscle.es" style="color:#ff1e41">tienda@buymuscle.es</a></p><a href="'+SITE_URL+'/mi-cuenta" style="display:inline-block;margin-top:16px;background:#ff1e41;color:white;padding:12px 24px;text-decoration:none;font-weight:700">Ver mis pedidos</a><p style="margin:8px 0 0;font-size:12px;color:#888">Entra con este correo: te mandamos un código y no necesitas contraseña.</p>'+bloqueLegal(order, envio, plazo)+'</div><div style="background:#111;padding:16px 32px;text-align:center"><p style="color:#666;font-size:12px;margin:0">BUYMUSCLE · ENDORFINATE, '+FORMA_SOCIAL+' · NIF B76251594 · Alcalde Manuel Amador Rodríguez 23, 35200 Telde (Las Palmas)</p></div></body></html>'
+  // El saludo, con el nombre de pila (correoHola); sin nombre, «Hola,».
+  const saludo = correoHola(order) + ', ' + intro
+  const html = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto">'+correoCabecera()+'<div style="padding:32px"><h2>'+heading+'</h2><p>'+saludo+'</p><div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:18px;font-weight:700">Número: <span style="color:#ff1e41">'+esc(order.order_number)+'</span></p></div><table style="width:100%;border-collapse:collapse;margin:16px 0"><thead><tr style="background:#f0f0f0"><th style="padding:10px 12px;text-align:left">Producto</th><th style="padding:10px 12px;text-align:center">Cant.</th><th style="padding:10px 12px;text-align:right">Importe</th></tr></thead><tbody>'+rows+extra+'</tbody></table><div style="border-top:2px solid #ff1e41;padding-top:16px;text-align:right"><p style="margin:4px 0;font-size:18px;font-weight:700">Total: '+round2(order.total).toFixed(2)+' €</p><p style="margin:4px 0;color:#888;font-size:13px">IGIC incluido</p></div>'+correoPlazo(plazo)+correoDireccion(order)+correoDudasYBoton()+bloqueLegal(order, envio, plazo)+'</div>'+correoPie()+'</body></html>'
   // Sale de pedidos@buymuscle.es, pero quien contesta escribe a tienda@buymuscle.es, el correo que se lee (y el del bloque legal).
   await fetch('https://api.resend.com/emails',{method:'POST',headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from:'BUYMUSCLE <pedidos@buymuscle.es>',to:order.customer_email,reply_to:'tienda@buymuscle.es',subject,html})}).catch(console.error)
 }
