@@ -224,6 +224,7 @@ export async function POST(req){
     return NextResponse.json({
       ok:true,
       order_number,
+      created_at: orderRow.created_at,   // la fecha y la hora de la venta, para el ticket
       total: totalGross,
       subtotal: base,
       igic: taxAmount,

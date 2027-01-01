@@ -302,7 +302,7 @@ export default function TPVPage() {
       }
 
       // Las líneas del ticket, las que guardó el servidor: { name (con la variante), qty, unit_price, subtotal }.
-      setTicket({ num: data.order_number, lines: data.lines || [], total: data.total, subtotal: data.subtotal, igic: data.igic, payMethod, clientType, customerName, discount })
+      setTicket({ num: data.order_number, fecha: data.created_at, lines: data.lines || [], total: data.total, subtotal: data.subtotal, igic: data.igic, payMethod, clientType, customerName, discount })
       setLines([]); setCustomerName(''); setCustomerNif(''); setDiscManual(0); setLineDisc({}); setEntregado(''); setMixEfectivo(''); setMixTarjeta(''); setMixBizum('')
       await recargarVentas(cajaAbierta?.opened_at)
     } catch (e) { alert('Error al cobrar: ' + e.message) }
@@ -457,10 +457,16 @@ export default function TPVPage() {
   // ── TICKET IMPRIMIBLE ───────────────────────────────────
   const imprimirTicket = () => {
     if (!ticket) return
-    const rows = ticket.lines.map(l => `<tr><td>${l.name}</td><td>${l.qty}</td><td style="text-align:right">${Number(l.subtotal).toFixed(2)}€</td></tr>`).join('')
+    // Lo que va dentro del HTML del ticket, escapado (un nombre de producto puede llevar < o &).
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    // La fecha y la hora de la venta, las que guardó la base; no las de imprimir.
+    const fecha = ticket.fecha ? new Date(ticket.fecha).toLocaleString('es-ES') : ''
+    const rows = ticket.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td style="text-align:right">${Number(l.subtotal).toFixed(2)}€</td></tr>`).join('')
     const w = window.open('','','width=380,height=600')
+    if (!w) return
+    // La referencia de la venta es la que pide «Devolver».
     w.document.write(`<html><head><style>@page{size:80mm auto;margin:0}body{font-family:monospace;font-size:12px;width:80mm;padding:3mm}table{width:100%}hr{border-top:1px dashed}</style></head>
-    <body><h3 style="text-align:center">BUYMUSCLE</h3><p style="text-align:center;font-size:10px">${new Date().toLocaleString('es-ES')}</p><hr/>
+    <body><h3 style="text-align:center">BUYMUSCLE</h3><p style="text-align:center;font-size:10px">${esc(fecha)}</p><p style="text-align:center;font-size:11px">Venta: <b>${esc(ticket.num)}</b></p><hr/>
     <table><thead><tr><th>Producto</th><th>Ud</th><th>€</th></tr></thead><tbody>${rows}</tbody></table><hr/>
     ${ticket.discount>0?'<p>Dto '+ticket.discount+'%</p>':''}
     <p>IGIC 7%: ${ticket.igic.toFixed(2)}€</p>
