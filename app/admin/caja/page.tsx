@@ -2,6 +2,16 @@
 'use client'
 import{useState,useEffect}from 'react'
 import Link from 'next/link'
+// Lo que contesta /api/tpv-caja, dicho para quien está en el panel.
+const TEXTOS_ERROR={
+  caja_ya_cerrada:'Esta caja ya está cerrada (quizá desde la tienda o desde otra pestaña). Se ha actualizado la lista.',
+  ya_abierta:'Ya hay una caja abierta. Se ha actualizado la lista.',
+  sesion_no_encontrada:'No se encuentra esa caja. Se ha actualizado la lista.',
+  cash_open_invalido:'El efectivo inicial no es un importe válido.',
+  cash_close_invalido:'El efectivo contado no es un importe válido.',
+  no_autorizado:'La sesión ha caducado: vuelve a entrar.',
+}
+const textoError=(e,porDefecto)=>TEXTOS_ERROR[e]||porDefecto
 export default function AdminCaja(){
   const[sessions,setSessions]=useState([])
   const[open,setOpen]=useState(null)
@@ -23,7 +33,7 @@ export default function AdminCaja(){
     const r=await fetch('/api/tpv-caja',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
       body:JSON.stringify({cash_open:ef,operator:'admin'})})
     const d=await r.json()
-    if(!d.ok){setMsg('Error: '+(d.error||'No se pudo abrir la caja'));setTimeout(()=>setMsg(''),3000);return}
+    if(!d.ok){setMsg(textoError(d.error,'No se pudo abrir la caja'));if(r.status===409)load();setTimeout(()=>setMsg(''),5000);return}
     setMsg('Caja abierta con '+ef.toFixed(2)+' € de efectivo inicial')
     setEfectivoInicial('')
     load()
@@ -35,7 +45,7 @@ export default function AdminCaja(){
     const r=await fetch('/api/tpv-caja',{method:'PATCH',headers:{'Content-Type':'application/json'},credentials:'same-origin',
       body:JSON.stringify({id:open.id,cash_close:ef})})
     const d=await r.json()
-    if(!d.ok){setMsg('Error: '+(d.error||'No se pudo cerrar la caja'));setTimeout(()=>setMsg(''),3000);return}
+    if(!d.ok){setMsg(textoError(d.error,'No se pudo cerrar la caja'));if(r.status===409||r.status===404)load();setTimeout(()=>setMsg(''),5000);return}
     setMsg('Caja cerrada. Efectivo esperado: '+Number(d.expected_cash||0).toFixed(2)+' € · Real: '+ef.toFixed(2)+' €')
     setEfectivoFinal('')
     load()

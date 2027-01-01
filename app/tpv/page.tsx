@@ -183,7 +183,7 @@ export default function TPVPage() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
-  // El descuento general, con el tope del servidor (lib/tpvDescuento.ts): lo que pase del tope no se aplica ni aquí ni allí.
+  // El descuento general, con el tope del servidor (lib/tpvDescuento.ts): aquí se topa, y el servidor rechaza lo que pase del tope.
   const discount = topeDescuento(Math.max(clientType === 'particular' ? (DISCOUNTS[level] || 0) : 0, discManual || 0))
 
   const addLine = async (product) => {
@@ -298,6 +298,8 @@ export default function TPVPage() {
         if (data.error === 'sin_stock') throw new Error('Sin stock suficiente para completar la venta')
         // La pantalla creía la caja abierta y el servidor no (se cerró desde otro sitio): se da por cerrada.
         if (data.error === 'caja_cerrada') { setCajaAbierta(null); throw new Error('la caja está cerrada: ábrela antes de cobrar') }
+        if (data.error === 'forma_de_pago_no_valida') throw new Error('esa forma de pago no es de la caja: elige efectivo, tarjeta, Bizum o mixto')
+        if (data.error === 'descuento_sobre_el_tope') throw new Error('el descuento pasa del ' + TOPE_DESCUENTO_TPV + ' %: bájalo')
         throw new Error(data.error || 'Error al procesar la venta')
       }
 
