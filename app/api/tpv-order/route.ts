@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { normEmail } from '@/lib/misPedidosOtp'
-import { topeDescuento } from '@/lib/tpvDescuento'
+import { TOPE_DESCUENTO_TPV, topeDescuento } from '@/lib/tpvDescuento'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -44,6 +44,12 @@ export async function POST(req){
     // Solo las cuatro formas de pago de la caja. Otra (un «vale», una de la web) no cuadraría en el cierre Z, que la sumaría a la tarjeta.
     if(!FORMAS_DE_PAGO.includes(payment_method))
       return NextResponse.json({ ok:false, error:'forma_de_pago_no_valida' }, { status:400 })
+
+    // Un descuento por encima del tope se rechaza, no se topa en silencio. La pantalla nunca lo manda (ya lo topa), así que solo llega de
+    // una pantalla vieja o de una llamada a mano; toparlo aquí dejaría el total de esa pantalla distinto del que se cobra.
+    const descuentosPedidos = [discount_pct, ...items.map(i => i?.discount_pct)].filter(d => d != null && d !== '')
+    if(descuentosPedidos.some(d => Number(d) > TOPE_DESCUENTO_TPV))
+      return NextResponse.json({ ok:false, error:'descuento_sobre_el_tope' }, { status:400 })
 
     // Sin una caja abierta no se vende: el cierre Z cuenta desde la apertura, así que esa venta no entraría en ningún Z.
     const { data: caja, error: cajaErr } = await db.from('caja_sessions').select('id').is('closed_at', null).limit(1).maybeSingle()
