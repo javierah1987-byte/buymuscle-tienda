@@ -2,6 +2,7 @@
 import{NextResponse}from 'next/server'
 import{denyIfUnauthorizedCron}from '@/lib/cronAuth'
 export const dynamic='force-dynamic'
+export const fetchCache = 'force-no-store'
 // GET /api/cron-stock — autorizado por 'Authorization: Bearer <CRON_SECRET>' (Vercel Cron)
 // o, por compat, ?key=<CRON_SECRET>. FAIL-CLOSED: sin CRON_SECRET se deniega (sin default).
 import { SUPABASE_URL } from '@/lib/supabaseUrl'
