@@ -39,7 +39,7 @@ export async function GET(req){
 
     return NextResponse.json({ ok:true, order, lines: lines || [], upsell })
   }catch(e){
-    console.error('order-lookup error:', e)
+    console.error('order-lookup error:', e?.code || e?.name || 'sin_codigo')   // solo el código, no el error entero
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
 }
