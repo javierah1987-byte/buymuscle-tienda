@@ -75,7 +75,7 @@ export async function POST(req){
     let varMap = new Map()
     if(variantIds.length){
       const { data: vars } = await db.from('product_variants')
-        .select('id,product_id,price_modifier,active').in('id', variantIds)
+        .select('id,product_id,price_modifier,active,attribute_values(value)').in('id', variantIds)
       varMap = new Map((vars||[]).map(v => [v.id, v]))
     }
 
@@ -104,7 +104,8 @@ export async function POST(req){
       lines.push({
         product_id: pid,
         variant_id: vid,
-        product_name: p.name + (it.variant ? ' – ' + it.variant : ''),
+        // El nombre de la variante, de la base, como en la web (lib/orderCore.ts); el que manda el navegador no se usa.
+        product_name: p.name + (v?.attribute_values?.value ? ' – ' + v.attribute_values.value : ''),
         qty,
         unit_price: unit,
         line_total: round2(unit * qty),
