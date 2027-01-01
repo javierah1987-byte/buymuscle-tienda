@@ -23,6 +23,7 @@ import { DEFAULT_SUBJECT } from '@/lib/newsletterEmail'
 import { todayDaySlot } from '@/lib/weeklyOffers'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
 
 export async function GET(req: Request) {
   const denied = denyIfUnauthorizedCron(req)
