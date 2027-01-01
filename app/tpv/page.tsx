@@ -2,9 +2,10 @@
 'use client'
 import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useEffect, useState, useRef } from 'react'
-import TicketTPV from '@/components/TicketTPV'
 
 const DISCOUNTS = { particular:0, bronze:10, silver:15, gold:20 }
+// Redondeo al céntimo, el mismo que usa /api/tpv-order (round2).
+const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 const CLIENT_COLORS = { particular:'#555', bronze:'#cd7f32', silver:'#aaa', gold:'#ffd700' }
 
 // Imagen de producto con fallback: si la URL está rota o vacía, muestra 📦 (evita el icono de "imagen rota").
@@ -178,9 +179,11 @@ export default function TPVPage() {
     _addToLines(product, '')
   }
 
-  const _addToLines = (product, variantLabel, variantId = null, stockAvail = null) => {
-    const basePrice = product.on_sale && product.sale_price ? Number(product.sale_price) : Number(product.price_incl_tax)
-    // Guardamos basePrice (PVP sin descuento). El descuento se aplica EN VIVO al mostrar y al cobrar,
+  // suplemento: el price_modifier de la variante, que /api/tpv-order suma al precio del producto. Aquí también,
+  // para que la pantalla y el ticket enseñen lo que se cobra.
+  const _addToLines = (product, variantLabel, variantId = null, stockAvail = null, suplemento = 0) => {
+    const basePrice = (product.on_sale && product.sale_price ? Number(product.sale_price) : Number(product.price_incl_tax)) + (Number(suplemento) || 0)
+    // Guardamos basePrice (PVP sin descuento, con el suplemento de la variante). El descuento se aplica EN VIVO al mostrar y al cobrar,
     // así cambiar de nivel (particular/bronze/silver/gold) recalcula el total al momento.
     // Stock disponible de ESTE producto/variante. Avisamos AL TICAR, no al cobrar.
     const avail = Number(stockAvail != null ? stockAvail : product.stock) || 0
@@ -218,18 +221,22 @@ export default function TPVPage() {
     const d = lineDisc[l.key]
     return (d !== undefined && d !== '') ? Math.min(100, Math.max(0, Number(d) || 0)) : discount
   }
+  // Las mismas cuentas y los mismos redondeos que /api/tpv-order: el precio de la unidad con su descuento,
+  // redondeado al céntimo; la línea, unidad × cantidad, redondeada; y el total, la suma. Así la pantalla
+  // enseña el total que cobra el servidor, céntimo a céntimo.
+  const precioUd = (l) => r2(l.basePrice * (1 - effDisc(l) / 100))
+  const importeLinea = (l) => r2(precioUd(l) * l.qty)
   const brutoTotal = lines.reduce((s, l) => s + l.basePrice * l.qty, 0)
   const subtotalPVP = brutoTotal / 1.07
-  const total = lines.reduce((s, l) => s + l.basePrice * l.qty * (1 - effDisc(l) / 100), 0)
-  const subtotal = total / 1.07
-  const igic = total - subtotal
+  const total = r2(lines.reduce((s, l) => s + importeLinea(l), 0))
+  const subtotal = r2(total / 1.07)
+  const igic = r2(total - subtotal)
   const descTotal = subtotalPVP - subtotal // importe total descontado (base sin IGIC)
 
   // ── Compra MIXTA (solo particular): importe por método; los 3 deben sumar el total.
   // El importe de EFECTIVO asignado es lo que se guarda/cuenta en caja; "entregado" solo
   // sirve para calcular el cambio (no cambia el desglose). El servidor recalcula el
   // efectivo como el resto autoritativo (total − tarjeta − bizum) al guardar.
-  const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100
   const isMixto = payMethod === 'mixto'
   const mixEfN = Math.max(0, Number(mixEfectivo) || 0)
   const mixTaN = Math.max(0, Number(mixTarjeta) || 0)
@@ -271,7 +278,8 @@ export default function TPVPage() {
         throw new Error(data.error || 'Error al procesar la venta')
       }
 
-      setTicket({ num: data.order_number, lines: lines.map(l => ({ ...l, unitPrice: l.basePrice * (1 - effDisc(l) / 100) })), total: data.total, subtotal: data.subtotal, igic: data.igic, payMethod, clientType, customerName, discount })
+      // Las líneas del ticket, las que guardó el servidor: { name (con la variante), qty, unit_price, subtotal }.
+      setTicket({ num: data.order_number, lines: data.lines || [], total: data.total, subtotal: data.subtotal, igic: data.igic, payMethod, clientType, customerName, discount })
       setLines([]); setCustomerName(''); setCustomerNif(''); setDiscManual(0); setLineDisc({}); setEntregado(''); setMixEfectivo(''); setMixTarjeta(''); setMixBizum('')
       await recargarVentas(cajaAbierta?.opened_at)
     } catch (e) { alert('Error al cobrar: ' + e.message) }
@@ -422,7 +430,7 @@ export default function TPVPage() {
   // ── TICKET IMPRIMIBLE ───────────────────────────────────
   const imprimirTicket = () => {
     if (!ticket) return
-    const rows = ticket.lines.map(l => `<tr><td>${l.product.name}${l.variantLabel?'–'+l.variantLabel:''}</td><td>${l.qty}</td><td style="text-align:right">${(l.unitPrice*l.qty).toFixed(2)}€</td></tr>`).join('')
+    const rows = ticket.lines.map(l => `<tr><td>${l.name}</td><td>${l.qty}</td><td style="text-align:right">${Number(l.subtotal).toFixed(2)}€</td></tr>`).join('')
     const w = window.open('','','width=380,height=600')
     w.document.write(`<html><head><style>@page{size:80mm auto;margin:0}body{font-family:monospace;font-size:12px;width:80mm;padding:3mm}table{width:100%}hr{border-top:1px dashed}</style></head>
     <body><h3 style="text-align:center">BUYMUSCLE</h3><p style="text-align:center;font-size:10px">${new Date().toLocaleString('es-ES')}</p><hr/>
@@ -461,10 +469,10 @@ export default function TPVPage() {
         <h2 style={{ fontSize:28, fontWeight:900, margin:'0 0 6px', color:'#ff1e41' }}>¡Cobrado!</h2>
         <p style={{ color:'#888', margin:'0 0 4px' }}>Pedido <strong style={{ color:'#111' }}>{ticket.num}</strong></p>
         <div style={{ background:'white', border:'1px solid #e2e8f0', padding:'20px', margin:'20px 0', borderRadius:12, boxShadow:'0 4px 16px rgba(0,0,0,0.08)' }}>
-          {ticket.lines.map(l => (
-            <div key={l.key} style={{ display:'flex', justifyContent:'space-between', fontSize:13, padding:'5px 0', borderBottom:'1px solid #f1f5f9' }}>
-              <span style={{ color:'#4b5563' }}>{l.product.name} ×{l.qty}</span>
-              <span style={{ color:'#111' }}>{(l.unitPrice*l.qty).toFixed(2)} €</span>
+          {ticket.lines.map((l, i) => (
+            <div key={i} style={{ display:'flex', justifyContent:'space-between', fontSize:13, padding:'5px 0', borderBottom:'1px solid #f1f5f9' }}>
+              <span style={{ color:'#4b5563' }}>{l.name} ×{l.qty}</span>
+              <span style={{ color:'#111' }}>{Number(l.subtotal).toFixed(2)} €</span>
             </div>
           ))}
           {ticket.discount>0 && <div style={{ fontSize:12, color:'#f59e0b', marginTop:8 }}>Dto. {ticket.discount}% aplicado</div>}
@@ -785,7 +793,7 @@ export default function TPVPage() {
                     {l.product.name}{l.variantLabel?' – '+l.variantLabel:''}
                   </div>
                   <div style={{ fontSize:10, color:'#6b7280' }}>
-                    {(l.basePrice*(1-effDisc(l)/100)).toFixed(2)}€/ud
+                    {precioUd(l).toFixed(2)}€/ud
                     {effDisc(l)>0 && <span style={{ color:'#f59e0b', fontWeight:700 }}> −{effDisc(l)}%</span>}
                   </div>
                 </div>
@@ -797,7 +805,7 @@ export default function TPVPage() {
                 <input type="number" min="0" max="100" value={lineDisc[l.key] ?? ''} onChange={e=>setLineDisc(d=>({...d,[l.key]:e.target.value}))}
                   placeholder="%" title="Descuento solo de esta línea (vacío = usa el descuento general)"
                   style={{ width:36, background:(lineDisc[l.key]!==undefined&&lineDisc[l.key]!=='')?'#fff7ed':'white', border:'1px solid '+((lineDisc[l.key]!==undefined&&lineDisc[l.key]!=='')?'#f59e0b':'#d1d5db'), color:'#111', padding:'3px 2px', fontSize:11, textAlign:'center', fontFamily:'inherit', outline:'none', borderRadius:3, flexShrink:0 }}/>
-                <span style={{ fontSize:13, fontWeight:700, color:'#111', width:54, textAlign:'right', flexShrink:0 }}>{(l.basePrice*(1-effDisc(l)/100)*l.qty).toFixed(2)}€</span>
+                <span style={{ fontSize:13, fontWeight:700, color:'#111', width:54, textAlign:'right', flexShrink:0 }}>{importeLinea(l).toFixed(2)}€</span>
                 <button onClick={()=>updateQty(l.key, 0)} style={{ background:'none', border:'none', color:'#9ca3af', cursor:'pointer', fontSize:16, padding:0, flexShrink:0 }}>✕</button>
               </div>
             ))
@@ -926,33 +934,16 @@ export default function TPVPage() {
               const raw = v.attribute_values
               const attrs = Array.isArray(raw) ? raw : (raw ? [raw] : [])
               const label = attrs.map(a => (a?.attribute_types?.name ? a.attribute_types.name+': ' : '') + (a?.value ?? '')).filter(Boolean).join(' · ')
+              const sup = Number(v.price_modifier) || 0
               return (
-                <button key={v.id} onClick={()=>_addToLines(variantModal.product, label, v.id, v.stock)}
+                <button key={v.id} onClick={()=>_addToLines(variantModal.product, label, v.id, v.stock, sup)}
                   style={{ padding:'8px 16px', background:'white', border:'1px solid #d1d5db', color:'#111', cursor:'pointer', fontSize:12, fontFamily:'inherit', borderRadius:3 }}>
-                  {label}<div style={{ fontSize:9, color:'#888', marginTop:2 }}>Stock: {v.stock}</div>
+                  {label}<div style={{ fontSize:9, color:'#888', marginTop:2 }}>Stock: {v.stock}{sup ? ' · ' + (sup > 0 ? '+' : '') + sup.toFixed(2) + ' €' : ''}</div>
                 </button>
               )
             })}
           </div>
         </Modal>
-      )}
-
-      {/* Modal ticket tras cobro */}
-      {ticket && (
-        <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.75)',zIndex:9999,display:'flex',alignItems:'center',justifyContent:'center',padding:'1rem'}}
-          onClick={e=>{if(e.target===e.currentTarget)setTicket(null)}}>
-          <div style={{background:'white',borderRadius:12,padding:'1.5rem',maxWidth:340,width:'100%',boxShadow:'0 20px 60px rgba(0,0,0,0.4)'}}>
-            <TicketTPV
-              ticketNumber={ticket.num}
-              lines={(ticket.lines||[]).map(l=>({name:l.product?.name||l.name||'',qty:l.qty,unit_price:l.unitPrice,subtotal:l.qty*l.unitPrice}))}
-              total={ticket.total}
-              paymentMethod={ticket.payMethod||'tarjeta'}
-              cashGiven={ticket.cashGiven}
-              cashChange={ticket.cashChange}
-              onClose={()=>setTicket(null)}
-            />
-          </div>
-        </div>
       )}
     </div>
   )
