@@ -9,6 +9,8 @@ import { formaDeDevolverLaVenta } from '@/lib/tpvDevoluciones'
 const DISCOUNTS = { particular:0, bronze:10, silver:15, gold:20 }
 // Redondeo al céntimo, el mismo que usa /api/tpv-order (round2).
 const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100
+// Lo que va dentro del HTML del ticket y del informe Z, escapado (un nombre de producto o una nota pueden llevar < o &).
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const CLIENT_COLORS = { particular:'#555', bronze:'#cd7f32', silver:'#aaa', gold:'#ffd700' }
 
 // Imagen de producto con fallback: si la URL está rota o vacía, muestra 📦 (evita el icono de "imagen rota").
@@ -348,7 +350,7 @@ export default function TPVPage() {
       if (!data.ok) { alert('Error: ' + (data.error || 'No se pudo cerrar la caja')); return }
       // Imprimir el Z desde los totales AUTORITATIVOS del servidor (canal TPV + devoluciones
       // ya restadas), NO desde ventasDia (que sumaba pedidos web y no restaba devoluciones).
-      imprimirZ(data.session, data.expected_cash)
+      imprimirZ(data.session, data.expected_cash, data.desglose)
     } catch (e) { alert('Error: ' + (e?.message || e)); return }
     setCajaAbierta(null)
     setShowCierre(false)
@@ -356,32 +358,44 @@ export default function TPVPage() {
     setCierreNotes('')
   }
 
-  const imprimirZ = (cierre, expectedCash) => {
+  // desglose: las ventas y las devoluciones del turno, cada una por su lado (/api/tpv-caja, al cerrar); el neto es lo que guarda la fila.
+  const imprimirZ = (cierre, expectedCash, desglose) => {
     if (!cierre) return
     const cashOpen = Number(cierre.cash_open || 0)
-    const efectivo = Number(cierre.total_efectivo || 0)
-    const tarjeta = Number(cierre.total_tarjeta || 0)   // el servidor mete bizum/tarjeta en este bucket
+    const efectivo = Number(cierre.total_efectivo || 0)   // neto: las ventas menos las devoluciones que salen de la caja
+    const tarjeta = Number(cierre.total_tarjeta || 0)     // neto; el servidor mete bizum/tarjeta en este bucket
     const tickets = Number(cierre.num_tickets || 0)
     const contado = Number(cierre.cash_close || 0)
     const esperado = expectedCash != null ? Number(expectedCash) : (cashOpen + efectivo)
     const dif = contado - esperado
     const notes = cierre.notes || cierreNotes || ''
-    const w = window.open('', '', 'width=380,height=500')
+    const d = desglose || {}, eur = n => (n == null ? '—' : Number(n).toFixed(2)) + ' €'
+    const suma = (a, b) => (a == null || b == null ? null : Number(a) + Number(b))
+    // La fecha y la hora del cierre, las que guardó la base; no las de imprimir.
+    const fecha = cierre.closed_at ? new Date(cierre.closed_at).toLocaleString('es-ES') : ''
+    const w = window.open('', '', 'width=380,height=640')
     if (!w) return
     w.document.write(`<html><body style="font-family:monospace;font-size:13px;padding:20px;width:300px">
       <h2 style="text-align:center">CIERRE DE CAJA — Z</h2>
-      <p style="text-align:center">${new Date().toLocaleString('es-ES')}</p>
+      <p style="text-align:center">${esc(fecha)}</p>
       <hr/>
       <p>Efectivo apertura: ${cashOpen.toFixed(2)} €</p>
-      <p>Ventas efectivo: ${efectivo.toFixed(2)} €</p>
-      <p>Ventas tarjeta/Bizum: ${tarjeta.toFixed(2)} €</p>
-      <p>Total ventas: ${(efectivo+tarjeta).toFixed(2)} €</p>
+      <hr/>
+      <p>Ventas efectivo: ${eur(d.ventas_efectivo)}</p>
+      <p>Ventas tarjeta/Bizum: ${eur(d.ventas_tarjeta)}</p>
+      <p>Total ventas: ${eur(suma(d.ventas_efectivo, d.ventas_tarjeta))}</p>
+      <p>Devoluciones efectivo: ${eur(d.devoluciones_efectivo)}</p>
+      <p>Devoluciones tarjeta/Bizum: ${eur(d.devoluciones_tarjeta)}</p>
+      <p>Total devoluciones: ${eur(suma(d.devoluciones_efectivo, d.devoluciones_tarjeta))}</p>
+      <p>Neto efectivo: ${eur(efectivo)}</p>
+      <p>Neto tarjeta/Bizum: ${eur(tarjeta)}</p>
+      <p>Total neto: ${eur(efectivo + tarjeta)}</p>
       <p>Nº tickets: ${tickets}</p>
       <hr/>
       <p>Efectivo esperado en caja: ${esperado.toFixed(2)} €</p>
       <p>Efectivo en caja (contado): ${contado.toFixed(2)} €</p>
       <p>Diferencia: <b>${dif>=0?'+':''}${dif.toFixed(2)} €</b></p>
-      ${notes ? '<p>Notas: ' + notes + '</p>' : ''}
+      ${notes ? '<p>Notas: ' + esc(notes) + '</p>' : ''}
     </body></html>`)
     w.print()
   }
@@ -467,8 +481,6 @@ export default function TPVPage() {
   // ── TICKET IMPRIMIBLE ───────────────────────────────────
   const imprimirTicket = () => {
     if (!ticket) return
-    // Lo que va dentro del HTML del ticket, escapado (un nombre de producto puede llevar < o &).
-    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     // La fecha y la hora de la venta, las que guardó la base; no las de imprimir.
     const fecha = ticket.fecha ? new Date(ticket.fecha).toLocaleString('es-ES') : ''
     const rows = ticket.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td style="text-align:right">${Number(l.subtotal).toFixed(2)}€</td></tr>`).join('')

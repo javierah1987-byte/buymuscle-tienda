@@ -133,16 +133,20 @@ export async function PATCH(req){
       .gte('created_at', since)
     if(dErr) throw dErr
 
+    // Las ventas y las devoluciones, cada una por su lado, para el Z impreso; lo que guarda la fila es el neto, como siempre.
+    const ventasEfectivo = round2(totalEfectivo), ventasTarjeta = round2(totalTarjeta)
+    let devEfectivo = 0
+    let devTarjeta = 0
     for(const d of (devs || [])){
       const donde = cajaDeLaDevolucion(d.method)
       if(!donde) continue
       const amt = Number(d.total_devuelto || 0)
-      if(donde === 'efectivo') totalEfectivo -= amt
-      else totalTarjeta -= amt
+      if(donde === 'efectivo') devEfectivo += amt
+      else devTarjeta += amt
     }
 
-    totalEfectivo = round2(totalEfectivo)
-    totalTarjeta = round2(totalTarjeta)
+    totalEfectivo = round2(totalEfectivo - devEfectivo)
+    totalTarjeta = round2(totalTarjeta - devTarjeta)
 
     const { data: updated, error: uErr } = await db.from('caja_sessions').update({
       closed_at: new Date().toISOString(),
@@ -157,7 +161,10 @@ export async function PATCH(req){
     if(!updated) return NextResponse.json({ ok:false, error:'caja_ya_cerrada' }, { status:409 })
 
     const expected_cash = round2(Number(session.cash_open || 0) + totalEfectivo)
-    return NextResponse.json({ ok:true, session: updated, expected_cash })
+    // El desglose del Z impreso (no se guarda): ventas y devoluciones del turno; efectivo, y tarjeta con Bizum. El neto es el de la fila.
+    const desglose = { ventas_efectivo: ventasEfectivo, ventas_tarjeta: ventasTarjeta,
+      devoluciones_efectivo: round2(devEfectivo), devoluciones_tarjeta: round2(devTarjeta) }
+    return NextResponse.json({ ok:true, session: updated, expected_cash, desglose })
   }catch(e){
     console.error('tpv-caja PATCH error:', e?.code || e?.name || 'sin_codigo')   // solo el código, no el error entero
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
