@@ -86,7 +86,11 @@ export async function POST(req){
       const p = prodMap.get(pid)
       if(!p || p.active === false)
         return NextResponse.json({ ok:false, error:'product_unavailable:'+pid }, { status:400 })
-      const qty = Math.max(1, parseInt(it.qty ?? it.quantity ?? 1))
+      // Las unidades, con la regla de la web (lib/orderCore.ts): un entero de 1 a 999, o 400 antes de escribir nada. Con «abc»,
+      // Math.max(1, parseInt(…)) daba NaN, y el total salía NaN.
+      const qty = Number(it.qty ?? it.quantity ?? 1)
+      if(!Number.isInteger(qty) || qty < 1 || qty > 999)
+        return NextResponse.json({ ok:false, error:'forma:qty' }, { status:400 })
       let unit = (p.on_sale && p.sale_price) ? Number(p.sale_price) : Number(p.price_incl_tax)
       const vid = Number(it.variant_id) || null
       // La variante, como en la web (lib/orderCore.ts): que exista, sea de este producto y esté activa; si no, no se escribe nada.
