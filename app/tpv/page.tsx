@@ -25,6 +25,23 @@ function ProdImg({ url }) {
     : <span style={{ fontSize:24, opacity:.3 }}>📦</span>
 }
 
+// ── MODAL OVERLAY ───────────────────────────────────────
+// Fuera de TPVPage a propósito: definida dentro, era un componente nuevo en cada pintada y React rehacía
+// la ventana con cada tecla (en el cierre, el foco saltaba de las notas al importe contado, por su autoFocus).
+function Modal({ onClose, children, titulo }) {
+  return (
+    <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.6)', zIndex:2000, backdropFilter:'blur(4px)', display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
+      <div style={{ background:'white', border:'none', borderRadius:12, boxShadow:'0 20px 60px rgba(0,0,0,0.3)', padding:0, width:'100%', maxWidth:480, maxHeight:'90vh', overflow:'auto' }}>
+        <div style={{ padding:'16px 20px', borderBottom:'1px solid #f1f5f9', display:'flex', justifyContent:'space-between', alignItems:'center', background:'#f8fafc', borderRadius:'12px 12px 0 0' }}>
+          <span style={{ fontWeight:800, fontSize:15, color:'#111' }}>{titulo}</span>
+          <button onClick={onClose} style={{ background:'#f1f5f9', border:'none', color:'#6b7280', cursor:'pointer', fontSize:16, lineHeight:1, width:32, height:32, borderRadius:8, display:'flex', alignItems:'center', justifyContent:'center' }}>✕</button>
+        </div>
+        <div style={{ padding:'18px' }}>{children}</div>
+      </div>
+    </div>
+  )
+}
+
 export default function TPVPage() {
   // ── Productos y catálogo ──────────────────────────────
   const [products, setProducts] = useState([])
@@ -451,19 +468,6 @@ export default function TPVPage() {
     </body></html>`)
     w.print()
   }
-
-  // ── MODAL OVERLAY ───────────────────────────────────────
-  const Modal = ({ onClose, children, titulo }) => (
-    <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.6)', zIndex:2000, backdropFilter:'blur(4px)', display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
-      <div style={{ background:'white', border:'none', borderRadius:12, boxShadow:'0 20px 60px rgba(0,0,0,0.3)', padding:0, width:'100%', maxWidth:480, maxHeight:'90vh', overflow:'auto' }}>
-        <div style={{ padding:'16px 20px', borderBottom:'1px solid #f1f5f9', display:'flex', justifyContent:'space-between', alignItems:'center', background:'#f8fafc', borderRadius:'12px 12px 0 0' }}>
-          <span style={{ fontWeight:800, fontSize:15, color:'#111' }}>{titulo}</span>
-          <button onClick={onClose} style={{ background:'#f1f5f9', border:'none', color:'#6b7280', cursor:'pointer', fontSize:16, lineHeight:1, width:32, height:32, borderRadius:8, display:'flex', alignItems:'center', justifyContent:'center' }}>✕</button>
-        </div>
-        <div style={{ padding:'18px' }}>{children}</div>
-      </div>
-    </div>
-  )
 
   const inputSt = { width:'100%', background:'white', border:'1px solid #d1d5db', color:'#111', padding:'10px 12px', fontSize:13, fontFamily:'inherit', borderRadius:6, outline:'none', boxSizing:'border-box', boxShadow:'0 1px 2px rgba(0,0,0,0.04)' }
   const btnRed = { background:'#ff1e41', color:'white', border:'none', padding:'10px 20px', fontWeight:700, fontSize:13, cursor:'pointer', borderRadius:3, fontFamily:'inherit', width:'100%' }
