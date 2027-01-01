@@ -423,7 +423,11 @@ export default function TPVPage() {
         }),
       })
       const data = await r.json()
-      if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo procesar la devolución')
+      if (!r.ok || !data.ok) {
+        // La pantalla creía la caja abierta y el servidor no (se cerró desde otro sitio): se da por cerrada.
+        if (data.error === 'caja_cerrada') { setCajaAbierta(null); throw new Error('la caja está cerrada: ábrela antes de devolver') }
+        throw new Error(data.error || 'No se pudo procesar la devolución')
+      }
       setDevDone({ total: data.total, method: data.method, items: data.items })
     } catch (e) { alert('Error: ' + e.message) }
     setDevSaving(false)
@@ -705,10 +709,13 @@ export default function TPVPage() {
                 🔴 Cierre Z
               </button>
             )}
-            <button onClick={()=>setShowDevolucion(true)} title="Procesar devolución"
-              style={{ background:'rgba(245,158,11,0.15)', border:'1px solid #f59e0b', color:'#f59e0b', padding:'5px 10px', fontSize:11, fontWeight:700, cursor:'pointer', borderRadius:3, whiteSpace:'nowrap', fontFamily:'inherit' }}>
-              ↩️ Dev.
-            </button>
+            {/* Devolver, solo con la caja abierta: el cierre Z resta la devolución de la caja, y con la caja cerrada no entraría en ningún Z. */}
+            {cajaAbierta && (
+              <button onClick={()=>setShowDevolucion(true)} title="Procesar devolución"
+                style={{ background:'rgba(245,158,11,0.15)', border:'1px solid #f59e0b', color:'#f59e0b', padding:'5px 10px', fontSize:11, fontWeight:700, cursor:'pointer', borderRadius:3, whiteSpace:'nowrap', fontFamily:'inherit' }}>
+                ↩️ Dev.
+              </button>
+            )}
           </div>
         </div>
 

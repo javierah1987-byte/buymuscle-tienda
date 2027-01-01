@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { getAdminUser } from '@/lib/adminAuth'
+import { cajaDeLaDevolucion } from '@/lib/tpvDevoluciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +52,15 @@ export async function POST(req){
     const forma = typeof method === 'string' ? method : ''
     if(!forma || (!['efectivo', 'tarjeta', 'bizum'].includes(forma) && forma !== order.payment_method))
       return NextResponse.json({ ok:false, error:'forma_de_devolucion_no_valida' }, { status:400 })
+
+    // La devolución que resta el cierre Z (la que devuelve el dinero desde la caja, lib/tpvDevoluciones.ts) necesita una caja abierta,
+    // venga de la caja o del panel, como la venta: con la caja cerrada no entraría en ningún Z. La de un pedido de la web con su forma
+    // (redsys, transferencia, PayPal), desde el panel, no pasa por la caja y no la necesita. Sin caja abierta, 409 sin escribir nada.
+    if(cajaDeLaDevolucion(forma)){
+      const { data: caja, error: cajaErr } = await db.from('caja_sessions').select('id').is('closed_at', null).limit(1).maybeSingle()
+      if(cajaErr) throw cajaErr
+      if(!caja) return NextResponse.json({ ok:false, error:'caja_cerrada' }, { status:409 })
+    }
 
     const { data: dev, error: devErr } = await db.rpc('process_return', {
       p_order_id: order.id,

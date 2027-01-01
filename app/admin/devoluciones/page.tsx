@@ -47,7 +47,10 @@ export default function Devoluciones(){
         })})
       const d=await r.json().catch(()=>({}))
       if(!r.ok||!d.ok){
-        setMsg('Error al procesar la devolución: '+(d.error||('HTTP '+r.status)))
+        // Una devolución que sale de la caja (efectivo, tarjeta o Bizum) necesita la caja de la tienda abierta: la resta su cierre Z.
+        setMsg(d.error==='caja_cerrada'
+          ? 'La caja de la tienda está cerrada: esta devolución sale de la caja (efectivo, tarjeta o Bizum), así que hay que abrirla antes.'
+          : 'Error al procesar la devolución: '+(d.error||('HTTP '+r.status)))
         setLoading(false)
         return
       }
