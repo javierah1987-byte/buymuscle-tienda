@@ -15,6 +15,10 @@ const PAY = {
   tarjeta:       { emoji:'💳', label:'Tarjeta',       color:'#4f46e5' },
   efectivo:      { emoji:'💵', label:'Efectivo',      color:'#059669' },
   bizum:         { emoji:'📱', label:'Bizum',         color:'#0891b2' },
+  mixto:         { emoji:'🔀', label:'Mixto',         color:'#7c3aed' },
+  // Los de la web: la tarjeta va por redsys y la transferencia se guarda como «transfer».
+  redsys:        { emoji:'💳', label:'Tarjeta web',   color:'#4338ca' },
+  transfer:      { emoji:'🏦', label:'Transferencia', color:'#b45309' },
   transferencia: { emoji:'🏦', label:'Transferencia', color:'#b45309' },
 }
 const payOf  = m  => PAY[String(m ?? '').toLowerCase()] || { emoji:'—', label:'Pago', color:'#9ca3af' }
