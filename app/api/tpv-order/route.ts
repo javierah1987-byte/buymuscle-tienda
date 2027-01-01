@@ -2,14 +2,11 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
-import { conTope } from '@/lib/orderCore'
 import { normEmail } from '@/lib/misPedidosOtp'
 import { topeDescuento } from '@/lib/tpvDescuento'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
-// Espera a la factura de Holded hasta 8 s antes de contestar: margen para no cortarla a medias.
-export const maxDuration = 20
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -21,36 +18,7 @@ const IGIC = 0.07           // Canarias: IGIC general 7%
 function genId(){ return 'BM-TPV-' + crypto.randomBytes(8).toString('hex').toUpperCase() }
 function round2(n){ return Math.round((Number(n) + Number.EPSILON) * 100) / 100 }
 
-// ── HOLDED (factura del TPV, IGIC 7%) ────────────────────
-async function createHoldedInvoice(order, lines){
-  // 🔒 Seguridad Holded: SOLO producción factura al Holded real. En preview/dev/local
-  // (VERCEL_ENV != 'production') se salta con gracia — el pedido se crea igual.
-  if (process.env.VERCEL_ENV !== 'production') return null
-  const key = process.env.HOLDED_API_KEY
-  if(!key) return null
-  try{
-    const isDistrib = (order.channel||'').includes('distributor')
-    const serie = isDistrib ? process.env.HOLDED_SERIE_DIST_ID : process.env.HOLDED_SERIE_T_ID
-    const email = order.customer_email || 'tpv@buymuscle.es'
-    const cRes = await fetch('https://api.holded.com/api/invoicing/v1/contacts?email='+encodeURIComponent(email),{headers:{key}})
-    const contacts = await cRes.json()
-    let contactId = contacts?.[0]?.id
-    if(!contactId){
-      const nc = await fetch('https://api.holded.com/api/invoicing/v1/contacts',{method:'POST',headers:{key,'Content-Type':'application/json'},body:JSON.stringify({name:order.customer_name||email,email,type:'client'})}).then(r=>r.json())
-      contactId = nc?.id
-    }
-    const inv = {
-      contactId,
-      date: Math.floor(Date.now()/1000),
-      notes: 'Venta TPV '+order.order_number,
-      // Holded espera precio SIN impuesto; nuestros precios llevan IGIC incluido → desglosamos
-      items: lines.map(l => ({ name: l.product_name||'Producto', units: l.qty||1, subtotal: round2(Number(l.unit_price)/(1+IGIC)), tax: 7 })),
-      ...(serie && { numSerieId: serie })
-    }
-    const invRes = await fetch('https://api.holded.com/api/invoicing/v1/documents/invoice',{method:'POST',headers:{key,'Content-Type':'application/json'},body:JSON.stringify(inv)}).then(r=>r.json())
-    return invRes?.id || null
-  }catch(e){ console.error('holded tpv error:', e); return null }
-}
+// La caja no llama a Holded: la factura de la venta no se pide desde aquí.
 
 // ── POST /api/tpv-order ──────────────────────────────────
 export async function POST(req){
@@ -115,7 +83,7 @@ export async function POST(req){
       // Validación: si el cliente envió un precio y no coincide con el autoritativo, log (posible manipulación)
       const clientUnit = Number(it.unit_price ?? it.price)
       if(!isNaN(clientUnit) && Math.abs(round2(clientUnit) - unit) > 0.01)
-        console.warn('[tpv-order] precio cliente != autoritativo', { product_id: pid, cliente: round2(clientUnit), autoritativo: unit })
+        console.warn('[tpv-order] precio cliente != autoritativo', { product_id: pid })   // sin importes en el registro
       lines.push({
         product_id: pid,
         variant_id: vid,
@@ -215,12 +183,6 @@ export async function POST(req){
       } catch {}
     }
 
-    // 8. Facturar en Holded con IGIC 7% (best-effort: un fallo no cambia la venta). Se espera, como mucho 8 s, para que guarde su id
-    // antes de contestar: sin el await, el update (perezoso en supabase-js) no llegaba a ejecutarse.
-    await conTope(createHoldedInvoice(orderRow, lines).then(async hid => {
-      if(hid) await db.from('orders').update({ holded_invoice_id: hid, holded_synced_at: new Date().toISOString() }).eq('id', orderId)
-    }).catch(console.error), 8000)
-
     return NextResponse.json({
       ok:true,
       order_number,
@@ -231,7 +193,8 @@ export async function POST(req){
       lines: lines.map(l => ({ name: l.product_name, qty: l.qty, unit_price: l.unit_price, subtotal: l.line_total })),
     })
   }catch(e){
-    console.error('tpv-order error:', e)
+    // Solo el código: el error entero puede llevar datos del cliente o importes.
+    console.error('tpv-order error:', e?.code || e?.name || 'sin_codigo')
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
 }

@@ -63,7 +63,7 @@ export async function GET(req){
 
     return NextResponse.json({ ok:true, stats })
   }catch(e){
-    console.error('tpv-stats error:', e)
+    console.error('tpv-stats error:', e?.code || e?.name || 'sin_codigo')   // solo el código, no el error entero
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
 }

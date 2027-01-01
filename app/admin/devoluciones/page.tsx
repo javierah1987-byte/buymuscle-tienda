@@ -34,8 +34,8 @@ export default function Devoluciones(){
     if(itemsADevolver.length===0){setMsg('Selecciona al menos un producto a devolver');return}
     setLoading(true);setMsg('')
     try{
-      // Procesar en servidor: registra la devolución, repone stock y genera
-      // la rectificativa en Holded (service role en /api/tpv-return).
+      // Procesar en servidor: registra la devolución y repone stock (service role en
+      // /api/tpv-return). La rectificativa de Holded no se pide desde aquí.
       const r=await fetch('/api/tpv-return',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
           order_number:order.order_number,
@@ -59,7 +59,7 @@ export default function Devoluciones(){
       const rp = await fetch(S+'/rest/v1/orders?id=eq.'+order.id,{method:'PATCH',headers:await authHeaders({'Content-Type':'application/json'}),
         body:JSON.stringify({notes:'Devolucion: '+itemsADevolver.map(l=>l.product_name+'('+selected[l.id]+')').join(', ')})}).catch(()=>null)
       const notaOk = !!rp && rp.ok
-      setMsg('Devolución procesada. Stock repuesto'+(d.creditNoteId?' y rectificativa creada en Holded':'')+'. Total a reembolsar: '+Number(d.total||0).toFixed(2)+' €'+(notaOk?'':' (aviso: no se pudo anotar la nota en el pedido)'))
+      setMsg('Devolución procesada. Stock repuesto. Total a reembolsar: '+Number(d.total||0).toFixed(2)+' €'+(notaOk?'':' (aviso: no se pudo anotar la nota en el pedido)'))
       setDone(true)
     }catch(e){
       setMsg('Error al procesar la devolución: '+String(e?.message||e))

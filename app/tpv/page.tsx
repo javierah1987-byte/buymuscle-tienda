@@ -273,8 +273,8 @@ export default function TPVPage() {
     if (isMixto && !mixCuadra) { alert('El reparto del pago mixto debe sumar exactamente el total'); return }
     setSaving(true)
     try {
-      // Toda la venta se procesa en el servidor (precios autoritativos,
-      // stock atómico vía RPC y factura Holded con IGIC 7%).
+      // Toda la venta se procesa en el servidor (precios autoritativos y
+      // stock atómico vía RPC). La caja no pide la factura a Holded.
       const res = await fetch('/api/tpv-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

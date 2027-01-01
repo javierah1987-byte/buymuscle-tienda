@@ -33,7 +33,7 @@ export async function GET(){
     const open = (sessions || []).find(s => !s.closed_at) || null
     return NextResponse.json({ ok:true, open, sessions: sessions || [] })
   }catch(e){
-    console.error('tpv-caja GET error:', e)
+    console.error('tpv-caja GET error:', e?.code || e?.name || 'sin_codigo')   // solo el código, no el error entero
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
 }
@@ -70,7 +70,7 @@ export async function POST(req){
 
     return NextResponse.json({ ok:true, session })
   }catch(e){
-    console.error('tpv-caja POST error:', e)
+    console.error('tpv-caja POST error:', e?.code || e?.name || 'sin_codigo')   // solo el código, no el error entero
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
 }
@@ -154,7 +154,7 @@ export async function PATCH(req){
     const expected_cash = round2(Number(session.cash_open || 0) + totalEfectivo)
     return NextResponse.json({ ok:true, session: updated, expected_cash })
   }catch(e){
-    console.error('tpv-caja PATCH error:', e)
+    console.error('tpv-caja PATCH error:', e?.code || e?.name || 'sin_codigo')   // solo el código, no el error entero
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
   }
 }
