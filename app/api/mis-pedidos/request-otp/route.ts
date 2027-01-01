@@ -34,8 +34,10 @@ async function sendOtpEmail(email: string, code: string) {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + RESEND_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: 'BuyMuscle <pedidos@buymuscle.es>',
+        from: 'BUYMUSCLE <pedidos@buymuscle.es>',
         to: [email],
+        // Como los otros correos: sale de pedidos@buymuscle.es y quien contesta escribe a tienda@buymuscle.es.
+        reply_to: 'tienda@buymuscle.es',
         subject: 'Tu código de acceso: ' + code + ' · BUYMUSCLE',
         html,
       }),
