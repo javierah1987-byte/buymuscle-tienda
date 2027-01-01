@@ -11,3 +11,9 @@ export function cajaDeLaDevolucion(method: unknown): CajaDeLaDevolucion {
   if (m === 'tarjeta' || m === 'bizum') return m
   return null
 }
+
+// La forma con la que se devuelve una venta de la caja: la de la venta, como hace el panel de devoluciones, y la de un mixto, en efectivo.
+// Así una venta con tarjeta no se devuelve en efectivo (ni al revés).
+export function formaDeDevolverLaVenta(paymentMethod: unknown): string {
+  return paymentMethod === 'mixto' ? 'efectivo' : (typeof paymentMethod === 'string' ? paymentMethod : '')
+}

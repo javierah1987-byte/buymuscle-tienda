@@ -3,6 +3,8 @@
 import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useEffect, useState, useRef } from 'react'
 import { TOPE_DESCUENTO_TPV, topeDescuento } from '@/lib/tpvDescuento'
+import { CANALES_DE_LA_CAJA } from '@/lib/tpvCanales'
+import { formaDeDevolverLaVenta } from '@/lib/tpvDevoluciones'
 
 const DISCOUNTS = { particular:0, bronze:10, silver:15, gold:20 }
 // Redondeo al céntimo, el mismo que usa /api/tpv-order (round2).
@@ -394,8 +396,10 @@ export default function TPVPage() {
       if (!data || !data.ok || !data.order) { alert('Pedido no encontrado'); setDevLoading(false); return }
       const ls = data.lines || []
       setDevOrder(data.order)
-      // Se devuelve, de entrada, por donde se cobró (en un mixto, en efectivo); se puede cambiar.
-      setDevMethod(['efectivo','tarjeta','bizum'].includes(data.order.payment_method) ? data.order.payment_method : 'efectivo')
+      // Una venta de la caja se devuelve solo por donde se cobró (en un mixto, en efectivo). Un pedido de la web, de entrada en efectivo (o
+      // por donde se cobró, si fue en efectivo, con tarjeta o por Bizum), y se puede cambiar.
+      setDevMethod(CANALES_DE_LA_CAJA.includes(data.order.channel) ? formaDeDevolverLaVenta(data.order.payment_method)
+        : ['efectivo','tarjeta','bizum'].includes(data.order.payment_method) ? data.order.payment_method : 'efectivo')
       setDevLines(ls)
       setDevSelected(Object.fromEntries(ls.map(l => [l.id, 0])))
     } catch { alert('Error al buscar el pedido') }
@@ -645,8 +649,9 @@ export default function TPVPage() {
               <div style={{ marginBottom:12 }}>
                 <label style={{ display:'block', fontSize:11, color:'#888', textTransform:'uppercase', marginBottom:5 }}>Forma de devolución</label>
                 <div style={{ display:'flex', gap:4 }}>
-                  {/* Sin «vale»: no hay vales (no se emitía ninguno y el cierre Z lo restaba de la tarjeta). */}
-                  {['efectivo','tarjeta','bizum'].map(m=>(
+                  {/* Una venta de la caja, solo con su forma (la de un mixto, en efectivo), como el panel; un pedido de la web, en efectivo,
+                      con tarjeta o por Bizum. Sin «vale»: no hay vales (no se emitía ninguno y el cierre Z lo restaba de la tarjeta). */}
+                  {(CANALES_DE_LA_CAJA.includes(devOrder.channel) ? [formaDeDevolverLaVenta(devOrder.payment_method)] : ['efectivo','tarjeta','bizum']).map(m=>(
                     <button key={m} onClick={()=>setDevMethod(m)}
                       style={{ ...btnGray, flex:1, background:devMethod===m?'#ff1e41':'white', color:devMethod===m?'white':'#374151', borderColor:devMethod===m?'#ff1e41':'#d1d5db', borderRadius:3 }}>
                       {m==='efectivo'?'💵':m==='tarjeta'?'💳':'📱'} {m}

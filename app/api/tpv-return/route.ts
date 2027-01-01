@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { getAdminUser } from '@/lib/adminAuth'
-import { cajaDeLaDevolucion } from '@/lib/tpvDevoluciones'
+import { cajaDeLaDevolucion, formaDeDevolverLaVenta } from '@/lib/tpvDevoluciones'
+import { CANALES_DE_LA_CAJA } from '@/lib/tpvCanales'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,16 +42,20 @@ export async function POST(req){
     if(!order_number || !Array.isArray(items) || items.length === 0)
       return NextResponse.json({ ok:false, error:'invalid_request' }, { status:400 })
 
-    // Solo para localizar el pedido y su forma de pago.
+    // Solo para localizar el pedido, su forma de pago y su canal.
     // Las reglas de negocio (estado reembolsable, tope por línea) las decide la función.
     const { data: order } = await db.from('orders')
-      .select('id,order_number,status,payment_method').eq('order_number', String(order_number).toUpperCase()).maybeSingle()
+      .select('id,order_number,status,payment_method,channel').eq('order_number', String(order_number).toUpperCase()).maybeSingle()
     if(!order) return NextResponse.json({ ok:false, error:'order_not_found' }, { status:404 })
 
-    // La forma de devolver: efectivo, tarjeta o Bizum, o la forma de pago de la propia venta (el panel devuelve por donde
-    // se cobró). «vale» no: no hay vales, y el cierre Z lo restaba de la tarjeta. Lo demás, 400 sin escribir nada.
+    // La forma de devolver. Una venta de la caja (lib/tpvCanales.ts), solo con la suya, como el panel: una venta con tarjeta no se
+    // devuelve en efectivo; la de un mixto, en efectivo (lib/tpvDevoluciones.ts). Un pedido de la web: en efectivo, con tarjeta o por
+    // Bizum (desde la caja), o con su propia forma (el panel). «vale» no: no hay vales. Lo demás, 400 sin escribir nada.
     const forma = typeof method === 'string' ? method : ''
-    if(!forma || (!['efectivo', 'tarjeta', 'bizum'].includes(forma) && forma !== order.payment_method))
+    const valida = CANALES_DE_LA_CAJA.includes(order.channel)
+      ? forma === formaDeDevolverLaVenta(order.payment_method)
+      : ['efectivo', 'tarjeta', 'bizum'].includes(forma) || forma === order.payment_method
+    if(!forma || !valida)
       return NextResponse.json({ ok:false, error:'forma_de_devolucion_no_valida' }, { status:400 })
 
     // La devolución que resta el cierre Z (la que devuelve el dinero desde la caja, lib/tpvDevoluciones.ts) necesita una caja abierta,
