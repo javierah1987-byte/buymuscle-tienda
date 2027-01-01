@@ -149,15 +149,20 @@ export default function TPVPage() {
     setFiltered(f)
   }, [search, catFilter, products])
 
-  // Teclado rápido
+  // Teclado rápido. El manejador se rehace en cada pintada y el listener llama siempre al último: así el Intro
+  // cobra con lo que hay en pantalla en ese momento (la forma de pago, el cliente, el descuento y el reparto del
+  // mixto). Con la lista de dependencias de antes, cobraba con los de la última vez que cambiaron las líneas.
+  // Con una ventana abierta (también la de elegir variante), el Intro no cobra.
+  const teclaRef = useRef(null)
+  teclaRef.current = (e) => {
+    if (e.key === 'Escape') { setLines([]); setSearch(''); setEntregado(''); if (searchRef.current) { searchRef.current.value = ''; searchRef.current.focus() } }
+    if (e.key === 'Enter' && lines.length > 0 && !saving && !showApertura && !showCierre && !showDevolucion && !variantModal) cobrar()
+  }
   useEffect(() => {
-    const handler = (e) => {
-      if (e.key === 'Escape') { setLines([]); setSearch(''); setEntregado(''); if (searchRef.current) { searchRef.current.value = ''; searchRef.current.focus() } }
-      if (e.key === 'Enter' && lines.length > 0 && !saving && !showApertura && !showCierre && !showDevolucion) cobrar()
-    }
+    const handler = (e) => teclaRef.current(e)
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [lines, saving, showApertura, showCierre, showDevolucion])
+  }, [])
 
   const discount = Math.max(clientType === 'particular' ? (DISCOUNTS[level] || 0) : 0, discManual || 0)
 
