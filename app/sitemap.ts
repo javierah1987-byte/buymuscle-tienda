@@ -47,16 +47,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }))
 
-  // Blog posts
+  // Blog posts. blog_posts no tiene updated_at: pedirlo hacía fallar la consulta (400) y el sitemap salía sin el blog.
+  // La fecha es la de publicación o, si no la hay, la de creación.
   const { data: posts } = await db.from('blog_posts')
-    .select('slug, updated_at')
+    .select('slug, published_at, created_at')
     .eq('published', true)
     .order('created_at', { ascending: false })
     .limit(100)
 
   const blogPages = (posts || []).map(p => ({
     url: `${BASE}/blog/${p.slug}`,
-    lastModified: new Date(p.updated_at || new Date()),
+    lastModified: new Date(p.published_at || p.created_at || new Date()),
     changeFrequency: 'monthly' as const,
     priority: 0.6,
   }))

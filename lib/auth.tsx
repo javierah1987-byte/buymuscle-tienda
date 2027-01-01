@@ -43,21 +43,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLevelName(null)
       setDiscountPct(0)
     }
-    // Overrides por producto: BEST-EFFORT y en query SEPARADA. Si level_id/la tabla no son
-    // accesibles (RLS/esquema), cae a {} → se usa el % de grupo (comportamiento actual, sin regresión).
+    // Overrides por producto: BEST-EFFORT. Los da el servidor (/api/distributor-discounts), leídos como los aplica la caja:
+    // desde aquí no se pueden leer (la vista distributor_profiles no lleva level_id, y distributor_product_discounts no tiene
+    // política de lectura). Si falla, cae a {} → se usa el % de grupo.
     try {
-      const { data: prof } = await supabase
-        .from('distributor_profiles').select('level_id').eq('user_id', uid).single()
-      const levelId = (prof as any)?.level_id
-      if (levelId != null) {
-        const { data: ov } = await supabase
-          .from('distributor_product_discounts')
-          .select('product_id, discount_pct')
-          .eq('level_id', levelId)
-        const map: Record<number, number> = {}
-        for (const r of (ov || [])) map[Number(r.product_id)] = Number(r.discount_pct)
-        setOverrides(map)
-      } else setOverrides({})
+      const { data: { session } } = await supabase.auth.getSession()
+      const r = await fetch('/api/distributor-discounts', { headers: { Authorization: 'Bearer ' + (session?.access_token || '') }, cache: 'no-store' })
+      const d = await r.json().catch(() => ({}))
+      setOverrides(r.ok && d?.ok && d.overrides ? d.overrides : {})
     } catch { setOverrides({}) }
   }
 
