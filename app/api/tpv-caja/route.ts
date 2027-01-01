@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { getAdminUser } from '@/lib/adminAuth'
+import { cajaDeLaDevolucion } from '@/lib/tpvDevoluciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -124,15 +125,18 @@ export async function PATCH(req){
       numTickets += 1
     }
 
-    // Devoluciones del turno: restar lo devuelto según método
+    // Devoluciones del turno: solo las que devuelven el dinero desde la caja (lib/tpvDevoluciones.ts). En efectivo, del efectivo;
+    // con tarjeta o Bizum, de la tarjeta (Bizum va con la tarjeta, como en las ventas). Las de la web (redsys, transferencia…), no.
     const { data: devs, error: dErr } = await db.from('devoluciones')
       .select('total_devuelto,method')
       .gte('created_at', since)
     if(dErr) throw dErr
 
     for(const d of (devs || [])){
+      const donde = cajaDeLaDevolucion(d.method)
+      if(!donde) continue
       const amt = Number(d.total_devuelto || 0)
-      if((d.method || '').includes('efectivo')) totalEfectivo -= amt
+      if(donde === 'efectivo') totalEfectivo -= amt
       else totalTarjeta -= amt
     }
 

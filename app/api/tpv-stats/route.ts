@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
+import { cajaDeLaDevolucion } from '@/lib/tpvDevoluciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,18 +47,17 @@ export async function GET(req){
       return acc
     }, { total:0, count:0, efectivo:0, tarjeta:0, bizum:0 })
 
-    // Restar las devoluciones del periodo según su método (mismo criterio que el cierre Z
-    // de /api/tpv-caja). Los tickets (count) NO se decrementan: la devolución no es una venta.
+    // Restar las devoluciones del periodo que salen de la caja, con el mismo criterio que el cierre Z de /api/tpv-caja
+    // (lib/tpvDevoluciones.ts): las de la web no. Los tickets (count) NO se decrementan: la devolución no es una venta.
     const { data: devs } = await db.from('devoluciones')
       .select('total_devuelto,method')
       .gte('created_at', since.toISOString())
     for(const d of (devs||[])){
+      const donde = cajaDeLaDevolucion(d.method)
+      if (!donde) continue
       const amt = Number(d.total_devuelto || 0)
       stats.total -= amt
-      const m = d.method || ''
-      if (m.includes('efectivo')) stats.efectivo -= amt
-      else if (m.includes('bizum')) stats.bizum -= amt
-      else stats.tarjeta -= amt
+      stats[donde] -= amt
     }
     for(const k of ['total','efectivo','tarjeta','bizum']) stats[k] = Math.round((stats[k] + Number.EPSILON) * 100) / 100
 

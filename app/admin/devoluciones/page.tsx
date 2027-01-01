@@ -41,7 +41,8 @@ export default function Devoluciones(){
           order_number:order.order_number,
           items:itemsADevolver.map(l=>({line_id:l.id,product_id:l.product_id,product_name:l.product_name,qty_dev:Number(selected[l.id]||0),unit_price:l.unit_price})),
           // Con la forma de pago de la venta (antes, siempre «efectivo», y el cierre Z de la tienda lo restaba del efectivo).
-          method:order.payment_method,
+          // Una venta mixta, en efectivo, como la propone la pantalla de la caja (lib/tpvDevoluciones.ts).
+          method:order.payment_method==='mixto'?'efectivo':order.payment_method,
           motivo:'Devolución desde admin'
         })})
       const d=await r.json().catch(()=>({}))
