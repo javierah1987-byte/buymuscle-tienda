@@ -251,6 +251,8 @@ export default function TPVPage() {
   // ── COBRAR ─────────────────────────────────────────────
   const cobrar = async () => {
     if (!lines.length) return
+    // Sin caja abierta no se cobra (el servidor tampoco deja): esa venta no entraría en ningún cierre Z.
+    if (!cajaAbierta) { alert('La caja está cerrada: ábrela (botón «Abrir», arriba) antes de cobrar'); return }
     if (isMixto && !mixCuadra) { alert('El reparto del pago mixto debe sumar exactamente el total'); return }
     setSaving(true)
     try {
@@ -277,6 +279,8 @@ export default function TPVPage() {
       const data = await res.json()
       if (!res.ok || !data.ok) {
         if (data.error === 'sin_stock') throw new Error('Sin stock suficiente para completar la venta')
+        // La pantalla creía la caja abierta y el servidor no (se cerró desde otro sitio): se da por cerrada.
+        if (data.error === 'caja_cerrada') { setCajaAbierta(null); throw new Error('la caja está cerrada: ábrela antes de cobrar') }
         throw new Error(data.error || 'Error al procesar la venta')
       }
 
@@ -318,6 +322,8 @@ export default function TPVPage() {
         body: JSON.stringify({ id: cajaAbierta.id, cash_close: Number(efectivoCierre), notes: cierreNotes }),
       })
       const data = await r.json()
+      // Ya estaba cerrada (un cierre anterior o desde otro sitio): no se vuelve a cerrar y la pantalla la da por cerrada.
+      if (data.error === 'caja_ya_cerrada') { setCajaAbierta(null); setShowCierre(false); alert('Esta caja ya estaba cerrada: no se vuelve a cerrar'); return }
       if (!data.ok) { alert('Error: ' + (data.error || 'No se pudo cerrar la caja')); return }
       // Imprimir el Z desde los totales AUTORITATIVOS del servidor (canal TPV + devoluciones
       // ya restadas), NO desde ventasDia (que sumaba pedidos web y no restaba devoluciones).
@@ -916,8 +922,8 @@ export default function TPVPage() {
             </div>
           )}
 
-          <button style={ST.cobraBtn} onClick={cobrar} disabled={saving||!lines.length||(isMixto&&!mixCuadra)}>
-            {saving ? 'Procesando...' : !lines.length ? 'TICKET VACÍO' : (isMixto&&!mixCuadra) ? `AJUSTA EL REPARTO · ${mixDiff<0?'falta':'sobra'} ${Math.abs(mixDiff).toFixed(2)} €` : `COBRAR ${total.toFixed(2)} €`}
+          <button style={ST.cobraBtn} onClick={cobrar} disabled={saving||!lines.length||!cajaAbierta||(isMixto&&!mixCuadra)}>
+            {saving ? 'Procesando...' : !lines.length ? 'TICKET VACÍO' : !cajaAbierta ? 'ABRE LA CAJA PARA COBRAR' : (isMixto&&!mixCuadra) ? `AJUSTA EL REPARTO · ${mixDiff<0?'falta':'sobra'} ${Math.abs(mixDiff).toFixed(2)} €` : `COBRAR ${total.toFixed(2)} €`}
           </button>
 
           {/* Ventas resumen del día debajo del cobrar */}

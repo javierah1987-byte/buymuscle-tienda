@@ -72,6 +72,11 @@ export async function POST(req){
     if(!Array.isArray(items) || items.length === 0)
       return NextResponse.json({ ok:false, error:'empty_cart' }, { status:400 })
 
+    // Sin una caja abierta no se vende: el cierre Z cuenta desde la apertura, así que esa venta no entraría en ningún Z.
+    const { data: caja, error: cajaErr } = await db.from('caja_sessions').select('id').is('closed_at', null).limit(1).maybeSingle()
+    if(cajaErr) throw cajaErr
+    if(!caja) return NextResponse.json({ ok:false, error:'caja_cerrada' }, { status:409 })
+
     // Tope del descuento manual del TPV (lib/tpvDescuento.ts), el mismo que aplica la pantalla.
     const disc = topeDescuento(discount_pct)
 

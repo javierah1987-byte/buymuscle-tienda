@@ -95,6 +95,8 @@ export async function PATCH(req){
       .select('*').eq('id', id).maybeSingle()
     if(sErr) throw sErr
     if(!session) return NextResponse.json({ ok:false, error:'sesion_no_encontrada' }, { status:404 })
+    // Una caja cerrada no se vuelve a cerrar: pisaría los totales de su Z.
+    if(session.closed_at) return NextResponse.json({ ok:false, error:'caja_ya_cerrada' }, { status:409 })
 
     const since = session.opened_at
 
@@ -144,8 +146,10 @@ export async function PATCH(req){
       total_tarjeta: totalTarjeta,
       num_tickets: numTickets,
       notes,
-    }).eq('id', id).select().single()
+    }).eq('id', id).is('closed_at', null).select().maybeSingle()
     if(uErr) throw uErr
+    // Solo se escribe si la fila sigue abierta: si otro cierre se adelantó entre la lectura y aquí, no se pisa.
+    if(!updated) return NextResponse.json({ ok:false, error:'caja_ya_cerrada' }, { status:409 })
 
     const expected_cash = round2(Number(session.cash_open || 0) + totalEfectivo)
     return NextResponse.json({ ok:true, session: updated, expected_cash })
