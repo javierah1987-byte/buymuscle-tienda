@@ -2,6 +2,7 @@
 'use client'
 import { SUPABASE_URL } from '@/lib/supabaseUrl'
 import { useEffect, useState, useRef } from 'react'
+import { TOPE_DESCUENTO_TPV, topeDescuento } from '@/lib/tpvDescuento'
 
 const DISCOUNTS = { particular:0, bronze:10, silver:15, gold:20 }
 // Redondeo al céntimo, el mismo que usa /api/tpv-order (round2).
@@ -165,7 +166,8 @@ export default function TPVPage() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
-  const discount = Math.max(clientType === 'particular' ? (DISCOUNTS[level] || 0) : 0, discManual || 0)
+  // El descuento general, con el tope del servidor (lib/tpvDescuento.ts): lo que pase del tope no se aplica ni aquí ni allí.
+  const discount = topeDescuento(Math.max(clientType === 'particular' ? (DISCOUNTS[level] || 0) : 0, discManual || 0))
 
   const addLine = async (product) => {
     let variants = []
@@ -219,7 +221,7 @@ export default function TPVPage() {
   // si no, se aplica el descuento global (nivel del cliente o DTO% manual).
   const effDisc = (l) => {
     const d = lineDisc[l.key]
-    return (d !== undefined && d !== '') ? Math.min(100, Math.max(0, Number(d) || 0)) : discount
+    return (d !== undefined && d !== '') ? topeDescuento(d) : discount
   }
   // Las mismas cuentas y los mismos redondeos que /api/tpv-order: el precio de la unidad con su descuento,
   // redondeado al céntimo; la línea, unidad × cantidad, redondeada; y el total, la suma. Así la pantalla
@@ -802,8 +804,8 @@ export default function TPVPage() {
                   <span style={{ width:18, textAlign:'center', fontSize:13, fontWeight:700, color:'#111' }}>{l.qty}</span>
                   <button onClick={()=>updateQty(l.key, l.qty+1)} style={{ width:24, height:24, border:'1px solid #d1d5db', background:'white', color:'#111', cursor:'pointer', fontSize:14, padding:0, borderRadius:4 }}>+</button>
                 </div>
-                <input type="number" min="0" max="100" value={lineDisc[l.key] ?? ''} onChange={e=>setLineDisc(d=>({...d,[l.key]:e.target.value}))}
-                  placeholder="%" title="Descuento solo de esta línea (vacío = usa el descuento general)"
+                <input type="number" min="0" max={TOPE_DESCUENTO_TPV} value={lineDisc[l.key] ?? ''} onChange={e=>setLineDisc(d=>({...d,[l.key]:e.target.value}))}
+                  placeholder="%" title={'Descuento solo de esta línea, hasta el ' + TOPE_DESCUENTO_TPV + ' % (vacío = usa el descuento general)'}
                   style={{ width:36, background:(lineDisc[l.key]!==undefined&&lineDisc[l.key]!=='')?'#fff7ed':'white', border:'1px solid '+((lineDisc[l.key]!==undefined&&lineDisc[l.key]!=='')?'#f59e0b':'#d1d5db'), color:'#111', padding:'3px 2px', fontSize:11, textAlign:'center', fontFamily:'inherit', outline:'none', borderRadius:3, flexShrink:0 }}/>
                 <span style={{ fontSize:13, fontWeight:700, color:'#111', width:54, textAlign:'right', flexShrink:0 }}>{importeLinea(l).toFixed(2)}€</span>
                 <button onClick={()=>updateQty(l.key, 0)} style={{ background:'none', border:'none', color:'#9ca3af', cursor:'pointer', fontSize:16, padding:0, flexShrink:0 }}>✕</button>
@@ -817,9 +819,9 @@ export default function TPVPage() {
           {/* Descuento manual */}
           <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:8 }}>
             <span style={{ fontSize:10, color:'#555', textTransform:'uppercase', flexShrink:0 }}>Dto %</span>
-            <input type="number" min="0" max="100" value={discManual||''} onChange={e=>setDiscManual(Number(e.target.value)||0)}
+            <input type="number" min="0" max={TOPE_DESCUENTO_TPV} value={discManual||''} onChange={e=>setDiscManual(Number(e.target.value)||0)}
               placeholder="0" style={{ width:50, background:'white', border:'1px solid #d1d5db', color:'#111', padding:'4px 6px', fontSize:12, textAlign:'center', fontFamily:'inherit', outline:'none', borderRadius:2 }}/>
-            <span style={{ fontSize:10, color:'#6b7280' }}>activo: <strong style={{ color: discount>0?'#f59e0b':'#555' }}>{discount}%</strong></span>
+            <span style={{ fontSize:10, color:'#6b7280' }}>activo: <strong style={{ color: discount>0?'#f59e0b':'#555' }}>{discount}%</strong> · máx. {TOPE_DESCUENTO_TPV} %</span>
           </div>
 
           {/* Forma de pago */}

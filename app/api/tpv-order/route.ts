@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { conTope } from '@/lib/orderCore'
 import { normEmail } from '@/lib/misPedidosOtp'
+import { topeDescuento } from '@/lib/tpvDescuento'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -71,10 +72,8 @@ export async function POST(req){
     if(!Array.isArray(items) || items.length === 0)
       return NextResponse.json({ ok:false, error:'empty_cart' }, { status:400 })
 
-    // Tope del descuento manual del TPV: evita tickets a 0 € por error o abuso.
-    // Ajustable si necesitáis promociones más agresivas.
-    const MAX_TPV_DISCOUNT = 60
-    const disc = Math.min(MAX_TPV_DISCOUNT, Math.max(0, Number(discount_pct) || 0))
+    // Tope del descuento manual del TPV (lib/tpvDescuento.ts), el mismo que aplica la pantalla.
+    const disc = topeDescuento(discount_pct)
 
     // 1. Precios autoritativos desde BD (evita manipulación del cliente)
     const productIds = [...new Set(items.map(i => Number(i.product_id ?? i.id)).filter(Boolean))]
@@ -106,7 +105,7 @@ export async function POST(req){
         return NextResponse.json({ ok:false, error:'variant_unavailable:'+pid+':'+vid }, { status:400 })
       if(v) unit += Number(v.price_modifier || 0)
       // Descuento por LÍNEA si viene (sobreescribe el global); clampado igual que el global.
-      const lineDiscPct = it.discount_pct != null ? Math.min(MAX_TPV_DISCOUNT, Math.max(0, Number(it.discount_pct) || 0)) : disc
+      const lineDiscPct = it.discount_pct != null ? topeDescuento(it.discount_pct) : disc
       unit = round2(unit * (1 - lineDiscPct / 100))
       // Validación: si el cliente envió un precio y no coincide con el autoritativo, log (posible manipulación)
       const clientUnit = Number(it.unit_price ?? it.price)
