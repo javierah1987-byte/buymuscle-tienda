@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getAdminUser } from '@/lib/adminAuth'
+import { esc, plazoDeEntrega, correoCabecera, correoHola, correoPlazo, correoDireccion, correoDudasYBoton, correoPie } from '@/lib/orderCore'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,8 +29,9 @@ export async function POST(req: Request) {
   const db = svc()
 
   // Sin tracking_number: la tabla orders no tiene columna de seguimiento, y pedirla hacía fallar esta consulta (500 sin cambiar nada).
+  // La dirección y el código postal, para el correo de «en camino»: la dirección de entrega y el plazo.
   const { data: order, error: oe } = await db.from('orders')
-    .select('id,status,stock_applied,customer_email,customer_name,order_number,total').eq('id', id).maybeSingle()
+    .select('id,status,stock_applied,customer_email,customer_name,order_number,total,shipping_address,shipping_city,shipping_postal_code').eq('id', id).maybeSingle()
   if (oe) return NextResponse.json({ ok: false, error: oe.message }, { status: 500 })
   if (!order) return NextResponse.json({ ok: false, error: 'pedido_no_encontrado' }, { status: 404 })
 
@@ -63,23 +65,23 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true, stock_applied: update.stock_applied ?? order.stock_applied })
 }
 
-// Email "pedido enviado" vía Resend, mismo estilo de marca que el de
-// confirmación de lib/orderCore.ts. Best-effort: si falta la key o falla
-// la petición, no pasa nada.
+// Correo de «en camino», vía Resend. Se arma con los trozos del correo del pedido (lib/orderCore.ts), para que los dos se vean
+// iguales: la cabecera, el saludo con el nombre de pila, el plazo por el código postal, la dirección, «Dudas» con el botón y el pie.
+// Lo que sale del pedido va escapado. Sin bloque legal: ese va en la confirmación. Best-effort: si falta la key o falla la
+// petición, no pasa nada.
 async function sendShippedEmail(order: any) {
   const key = process.env.RESEND_API_KEY
   if (!key || !order?.customer_email) return
-  const tracking = order.tracking_number
-    ? '<div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:14px"><strong>Número de seguimiento:</strong> <span style="color:#ff1e41;font-weight:700">' + order.tracking_number + '</span></p></div>'
-    : ''
-  const html = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto"><div style="background:#ff1e41;padding:24px 32px;text-align:center"><h1 style="color:white;margin:0;font-size:28px;font-weight:900;font-style:italic">BUYMUSCLE</h1></div><div style="padding:32px"><h2>🚚 ¡Tu pedido está en camino!</h2><p>Hola <strong>' + (order.customer_name || 'cliente') + '</strong>, tu pedido ya ha salido de nuestro almacén.</p><div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:18px;font-weight:700">Número: <span style="color:#ff1e41">' + order.order_number + '</span></p>' + (order.total != null ? '<p style="margin:8px 0 0;font-size:14px;color:#666">Total: <strong>' + Number(order.total).toFixed(2) + ' €</strong></p>' : '') + '</div>' + tracking + '<p style="color:#666;font-size:13px">Entrega estimada 24-48h laborables. Si tienes cualquier duda escríbenos por WhatsApp al <strong>+34 828 048 310</strong> o a <a href="mailto:tienda@buymuscle.es" style="color:#ff1e41">tienda@buymuscle.es</a>.</p><a href="https://wa.me/34828048310?text=Pedido+' + encodeURIComponent(order.order_number || '') + '" style="display:inline-block;margin-top:16px;background:#25d366;color:white;padding:12px 24px;text-decoration:none;font-weight:700">💬 WhatsApp</a></div><div style="background:#111;padding:16px 32px;text-align:center"><p style="color:#666;font-size:12px;margin:0">&copy; 2025 BuyMuscle · Alcalde Manuel Amador Rodríguez 23, Telde</p></div></body></html>'
+  const html = '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;color:#333;max-width:600px;margin:0 auto">' + correoCabecera() + '<div style="padding:32px"><h2>🚚 ¡Tu pedido está en camino!</h2><p>' + correoHola(order) + ', ya hemos enviado tu pedido.</p><div style="background:#f8f8f8;padding:16px;margin:20px 0"><p style="margin:0;font-size:18px;font-weight:700">Número: <span style="color:#ff1e41">' + esc(order.order_number) + '</span></p>' + (order.total != null ? '<p style="margin:8px 0 0;font-size:14px;color:#666">Total: <strong>' + Number(order.total).toFixed(2) + ' €</strong></p>' : '') + '</div>' + correoPlazo(plazoDeEntrega(order.shipping_postal_code)) + correoDireccion(order) + correoDudasYBoton() + '</div>' + correoPie() + '</body></html>'
   await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from: 'BuyMuscle <pedidos@buymuscle.es>',
+      from: 'BUYMUSCLE <pedidos@buymuscle.es>',
       to: order.customer_email,
-      subject: '🚚 Tu pedido ' + order.order_number + ' está en camino',
+      // Sale de pedidos@buymuscle.es, pero quien contesta escribe a tienda@buymuscle.es, como en el correo del pedido.
+      reply_to: 'tienda@buymuscle.es',
+      subject: 'En camino: tu pedido ' + order.order_number + ' ya ha salido',
       html,
     }),
   }).catch(console.error)
