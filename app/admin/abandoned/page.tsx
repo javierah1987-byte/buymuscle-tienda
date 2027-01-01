@@ -76,7 +76,9 @@ export default function AdminAbandoned(){
         :<table style={{width:'100%',borderCollapse:'collapse'}}>
           <thead>
             <tr style={{borderBottom:'1px solid #e0e0e0'}}>
-              {['Email','Productos','Valor','Fecha','Estado','Accion'].map(h=>(
+              {/* Sin la columna «Accion»: el botón «📧 Recuperar», que mandaba a mano el correo de «pedido confirmado» al carrito, está
+                  escondido del panel (sendRecovery sigue arriba, sin usar). El aviso automático de carritos no cambia. */}
+              {['Email','Productos','Valor','Fecha','Estado'].map(h=>(
                 <th key={h} style={{padding:'9px 12px',textAlign:'left',fontSize:10,fontWeight:700,textTransform:'uppercase',color:'#888888',letterSpacing:'0.08em'}}>{h}</th>
               ))}
             </tr>
@@ -92,14 +94,6 @@ export default function AdminAbandoned(){
                   {c.recovery_email_sent
                     ?<span style={{fontSize:11,padding:'2px 8px',background:'#166534',color:'#4ade80',fontWeight:600}}>Email enviado</span>
                     :<span style={{fontSize:11,padding:'2px 8px',background:'#7f1d1d',color:'#fca5a5',fontWeight:600}}>Pendiente</span>}
-                </td>
-                <td style={{padding:'10px 12px'}}>
-                  {!c.recovery_email_sent&&c.email&&(
-                    <button onClick={()=>sendRecovery(c)} disabled={sending===c.id}
-                      style={{padding:'5px 12px',background:'#ff1e41',border:'none',color:'#111',fontSize:12,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}}>
-                      {sending===c.id?'Enviando...':'📧 Recuperar'}
-                    </button>
-                  )}
                 </td>
               </tr>
             ))}

@@ -1,7 +1,19 @@
 // @ts-nocheck
 'use client'
 import{useState,useEffect}from 'react'
-export default function AdminNewsletter(){
+// Escondida del panel: la newsletter manda un correo a todos los suscriptores de una vez. La página solo lo dice; la herramienta
+// sigue aquí debajo, sin usar. Para volver a enseñarla: que AdminNewsletter vuelva a ser el export default, y su mosaico, en
+// app/admin/page.tsx.
+export default function NewsletterEscondida(){
+  return(
+    <div style={{background:'#f5f5f6',minHeight:'100vh',padding:'18px 28px',fontFamily:'Arial,sans-serif',color:'#111'}}>
+      <h1 style={{margin:0,fontSize:18,fontWeight:900,textTransform:'uppercase'}}>📧 Newsletter</h1>
+      <p style={{fontSize:14,color:'#555'}}>Esta herramienta está escondida del panel por ahora.</p>
+      <a href="/admin" style={{color:'#6a6a6a',textDecoration:'none',fontSize:13}}>← Admin</a>
+    </div>
+  )
+}
+function AdminNewsletter(){
   const[subs,setSubs]=useState([])
   const[subject,setSubject]=useState('')
   const[body,setBody]=useState('')

@@ -7,7 +7,19 @@ const S=SUPABASE_URL
 const K=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 const h={apikey:K,'Authorization':'Bearer '+K,'Content-Type':'application/json'}
 const BRANDS=['BuyMuscle','MVP','IO.Genix','Applied Nutrition','GN Nutrition','BioTechUSA','Scitec','HSN','Quamtrax','PurePharma']
-export default function AdminPrecios(){
+// Escondida del panel: la subida masiva cambia de una vez el precio de todos los productos de una marca. La página solo lo dice;
+// la herramienta sigue aquí debajo, sin usar. Para volver a enseñarla: que AdminPrecios vuelva a ser el export default, y su
+// mosaico, en app/admin/page.tsx.
+export default function PreciosEscondida(){
+  return(
+    <div style={{background:'#f5f5f6',minHeight:'100vh',padding:'18px 28px',fontFamily:'Arial,sans-serif',color:'#111'}}>
+      <h1 style={{margin:0,fontSize:18,fontWeight:900,textTransform:'uppercase'}}>🎯 Precios masivos</h1>
+      <p style={{fontSize:14,color:'#555'}}>Esta herramienta está escondida del panel por ahora.</p>
+      <a href="/admin" style={{color:'#6a6a6a',textDecoration:'none',fontSize:13}}>← Admin</a>
+    </div>
+  )
+}
+function AdminPrecios(){
   const[brand,setBrand]=useState('MVP')
   const[pct,setPct]=useState(0)
   const[type,setType]=useState('increase')

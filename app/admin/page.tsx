@@ -20,7 +20,7 @@ const GRUPOS=[
     {icon:'📦',t:'Productos',href:'/admin/productos',c:'#22c55e'},
     {icon:'➕',t:'Nuevo producto',href:'/admin/nuevo-producto',c:'#ff6b35'},
     {icon:'📊',t:'Gestión de stock',href:'/admin/stock',c:'#22c55e'},
-    {icon:'🎯',t:'Precios masivos',href:'/admin/precios',c:'#ef4444'},
+    // «Precios masivos» (/admin/precios) y «Newsletter» (/admin/newsletter), escondidas del panel: sus páginas solo lo dicen.
     {icon:'🖼️',t:'Imágenes pendientes',href:'/admin/imagenes',c:'#8b5cf6'},
     {icon:'🏷️',t:'Descuentos',href:'/admin/descuentos',c:'#f59e0b'},
     {icon:'⭐',t:'Reseñas',href:'/admin/resenas',c:'#f59e0b'},
@@ -29,7 +29,6 @@ const GRUPOS=[
     {icon:'📅',t:'Ofertas de la semana',href:'/admin/ofertas-semana',c:'#ff1e41'},
     {icon:'✍️',t:'Blog',href:'/admin/blog',c:'#8b5cf6'},
     {icon:'📱',t:'RRSS',href:'/admin/rrss',c:'#E1306C'},
-    {icon:'📧',t:'Newsletter',href:'/admin/newsletter',c:'#3b82f6'},
     {icon:'📊',t:'Suscriptores',href:'/admin/suscriptores',c:'#3b82f6'},
     {icon:'📧',t:'Email (Resend)',href:'https://resend.com',c:'#6b7280',ext:true},
   ]},
