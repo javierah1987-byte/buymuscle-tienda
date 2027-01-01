@@ -12,6 +12,7 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 const IGIC = 0.07           // Canarias: IGIC general 7%
+const FORMAS_DE_PAGO = ['efectivo', 'tarjeta', 'bizum', 'mixto']   // las de la pantalla de la caja
 
 // Aleatorio criptográfico: 'BM-TPV-'+Date.now() era enumerable (cualquiera
 // adivinaba números de ticket cercanos y los consultaba en /api/order-lookup).
@@ -39,6 +40,10 @@ export async function POST(req){
 
     if(!Array.isArray(items) || items.length === 0)
       return NextResponse.json({ ok:false, error:'empty_cart' }, { status:400 })
+
+    // Solo las cuatro formas de pago de la caja. Otra (un «vale», una de la web) no cuadraría en el cierre Z, que la sumaría a la tarjeta.
+    if(!FORMAS_DE_PAGO.includes(payment_method))
+      return NextResponse.json({ ok:false, error:'forma_de_pago_no_valida' }, { status:400 })
 
     // Sin una caja abierta no se vende: el cierre Z cuenta desde la apertura, así que esa venta no entraría en ningún Z.
     const { data: caja, error: cajaErr } = await db.from('caja_sessions').select('id').is('closed_at', null).limit(1).maybeSingle()
