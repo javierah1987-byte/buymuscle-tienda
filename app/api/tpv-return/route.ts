@@ -73,13 +73,19 @@ export async function POST(req){
     // Solo para localizar el pedido y tener los datos de contacto de la rectificativa.
     // Las reglas de negocio (estado reembolsable, tope por línea) las decide la función.
     const { data: order } = await db.from('orders')
-      .select('id,order_number,status,customer_email,customer_name').eq('order_number', String(order_number).toUpperCase()).maybeSingle()
+      .select('id,order_number,status,payment_method,customer_email,customer_name').eq('order_number', String(order_number).toUpperCase()).maybeSingle()
     if(!order) return NextResponse.json({ ok:false, error:'order_not_found' }, { status:404 })
+
+    // La forma de devolver: efectivo, tarjeta o Bizum, o la forma de pago de la propia venta (el panel devuelve por donde
+    // se cobró). «vale» no: no hay vales, y el cierre Z lo restaba de la tarjeta. Lo demás, 400 sin escribir nada.
+    const forma = typeof method === 'string' ? method : ''
+    if(!forma || (!['efectivo', 'tarjeta', 'bizum'].includes(forma) && forma !== order.payment_method))
+      return NextResponse.json({ ok:false, error:'forma_de_devolucion_no_valida' }, { status:400 })
 
     const { data: dev, error: devErr } = await db.rpc('process_return', {
       p_order_id: order.id,
       p_items: items.map(i => ({ line_id: i.line_id, qty_dev: parseInt(i.qty_dev) || 0 })),
-      p_method: method,
+      p_method: forma,
       p_motivo: motivo,
       p_operator: 'TPV',
     })
@@ -104,7 +110,7 @@ export async function POST(req){
       try { await db.from('devoluciones').update({ holded_creditnote_id: creditNoteId }).eq('id', dev.dev_id) } catch {}
     }
 
-    return NextResponse.json({ ok:true, total: totalDev, method, items: itemsDev, creditNoteId })
+    return NextResponse.json({ ok:true, total: totalDev, method: forma, items: itemsDev, creditNoteId })
   }catch(e){
     console.error('tpv-return error:', e)
     return NextResponse.json({ ok:false, error:String(e?.message || e) }, { status:500 })
