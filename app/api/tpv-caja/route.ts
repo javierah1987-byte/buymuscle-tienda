@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { getAdminUser } from '@/lib/adminAuth'
 import { cajaDeLaDevolucion } from '@/lib/tpvDevoluciones'
+import { CANALES_DE_LA_CAJA } from '@/lib/tpvCanales'
 
 export const dynamic = 'force-dynamic'
 
@@ -106,7 +107,7 @@ export async function PATCH(req){
       .select('total,payment_method,payment_breakdown')
       .eq('status', 'paid')
       .gte('created_at', since)
-      .in('channel', ['tpv_retail', 'tpv_distributor'])
+      .in('channel', CANALES_DE_LA_CAJA)
     if(oErr) throw oErr
 
     let totalEfectivo = 0

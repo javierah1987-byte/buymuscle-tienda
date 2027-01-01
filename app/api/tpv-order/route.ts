@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { normEmail } from '@/lib/misPedidosOtp'
 import { TOPE_DESCUENTO_TPV, topeDescuento } from '@/lib/tpvDescuento'
+import { CANALES_DE_LA_CAJA } from '@/lib/tpvCanales'
 import crypto from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -44,6 +45,11 @@ export async function POST(req){
     // Solo las cuatro formas de pago de la caja. Otra (un «vale», una de la web) no cuadraría en el cierre Z, que la sumaría a la tarjeta.
     if(!FORMAS_DE_PAGO.includes(payment_method))
       return NextResponse.json({ ok:false, error:'forma_de_pago_no_valida' }, { status:400 })
+
+    // Solo los dos canales de la caja (lib/tpvCanales.ts), los que cuenta el cierre Z. Con otro (el de la web…), la venta quedaría pagada
+    // y bajaría el stock, pero ningún Z la contaría. Lo demás, 400 sin escribir nada.
+    if(!CANALES_DE_LA_CAJA.includes(channel))
+      return NextResponse.json({ ok:false, error:'canal_no_valido' }, { status:400 })
 
     // Un descuento por encima del tope se rechaza, no se topa en silencio. La pantalla nunca lo manda (ya lo topa), así que solo llega de
     // una pantalla vieja o de una llamada a mano; toparlo aquí dejaría el total de esa pantalla distinto del que se cobra.

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tpvAuthorized } from '@/lib/tpvAuth'
 import { cajaDeLaDevolucion } from '@/lib/tpvDevoluciones'
+import { CANALES_DE_LA_CAJA } from '@/lib/tpvCanales'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export async function GET(req){
     const { data: orders } = await db.from('orders')
       .select('total,payment_method,payment_breakdown')
       .eq('status', 'paid')
-      .in('channel', ['tpv_retail', 'tpv_distributor'])
+      .in('channel', CANALES_DE_LA_CAJA)
       .gte('created_at', since.toISOString())
 
     const stats = (orders||[]).reduce((acc, o) => {
